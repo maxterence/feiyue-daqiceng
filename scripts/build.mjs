@@ -1,13 +1,12 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { execFileSync } from 'node:child_process';
+import zlib from 'node:zlib';
 
 const root = path.resolve(new URL('..', import.meta.url).pathname);
 const srcDir = path.join(root, 'src');
 const distDir = path.join(root, 'dist');
 fs.mkdirSync(distDir, { recursive: true });
 
-// Ordered module list (dependency-sorted)
 const moduleFiles = [
   'sprites.js',
   'config.js',
@@ -21,11 +20,76 @@ const moduleFiles = [
 
 function stripModuleSyntax(code) {
   return code
-    // Strip multi-line and single-line ES imports
     .replace(/^\s*import\s+[\s\S]*?from\s+['"][^'"]+['"];?\s*$/gm, '')
-    // Convert `export const/function/let/class` -> plain declaration
     .replace(/^\s*export\s+(?=(?:const|let|var|function|class)\b)/gm, '')
     .trim();
+}
+
+function crc32(buf) {
+  let c = 0xffffffff;
+  for (let i = 0; i < buf.length; i++) {
+    c ^= buf[i];
+    for (let k = 0; k < 8; k++) {
+      c = (c >>> 1) ^ (0xedb88320 & -(c & 1));
+    }
+  }
+  return (c ^ 0xffffffff) >>> 0;
+}
+
+function createSingleFileZip(fileName, contentBuf) {
+  const nameBuf = Buffer.from(fileName, 'utf8');
+  const compressed = zlib.deflateRawSync(contentBuf, { level: 9 });
+  const crc = crc32(contentBuf);
+
+  // Local file header (30 bytes + name)
+  const local = Buffer.alloc(30 + nameBuf.length);
+  local.writeUInt32LE(0x04034b50, 0);
+  local.writeUInt16LE(20, 4);
+  local.writeUInt16LE(0, 6);
+  local.writeUInt16LE(8, 8); // deflate
+  local.writeUInt16LE(0, 10);
+  local.writeUInt16LE(0, 12);
+  local.writeUInt32LE(crc, 14);
+  local.writeUInt32LE(compressed.length, 18);
+  local.writeUInt32LE(contentBuf.length, 22);
+  local.writeUInt16LE(nameBuf.length, 26);
+  local.writeUInt16LE(0, 28);
+  nameBuf.copy(local, 30);
+
+  // Central directory header (46 bytes + name)
+  const central = Buffer.alloc(46 + nameBuf.length);
+  central.writeUInt32LE(0x02014b50, 0);
+  central.writeUInt16LE(20, 4);
+  central.writeUInt16LE(20, 6);
+  central.writeUInt16LE(0, 8);
+  central.writeUInt16LE(8, 10);
+  central.writeUInt16LE(0, 12);
+  central.writeUInt16LE(0, 14);
+  central.writeUInt32LE(crc, 16);
+  central.writeUInt32LE(compressed.length, 20);
+  central.writeUInt32LE(contentBuf.length, 24);
+  central.writeUInt16LE(nameBuf.length, 28);
+  central.writeUInt16LE(0, 30);
+  central.writeUInt16LE(0, 32);
+  central.writeUInt16LE(0, 34);
+  central.writeUInt16LE(0, 36);
+  central.writeUInt32LE(0, 38);
+  central.writeUInt32LE(0, 42);
+  nameBuf.copy(central, 46);
+
+  // End of central directory (22 bytes)
+  const centralOffset = local.length + compressed.length;
+  const eocd = Buffer.alloc(22);
+  eocd.writeUInt32LE(0x06054b50, 0);
+  eocd.writeUInt16LE(0, 4);
+  eocd.writeUInt16LE(0, 6);
+  eocd.writeUInt16LE(1, 8);
+  eocd.writeUInt16LE(1, 10);
+  eocd.writeUInt32LE(central.length, 12);
+  eocd.writeUInt32LE(centralOffset, 16);
+  eocd.writeUInt16LE(0, 20);
+
+  return Buffer.concat([local, compressed, central, eocd]);
 }
 
 const bundledJs = [
@@ -46,27 +110,13 @@ const finalHtml = template
   .replace('/*__INLINE_JS__*/', () => bundledJs);
 
 const outHtmlPath = path.join(distDir, 'index.html');
-fs.writeFileSync(outHtmlPath, finalHtml, 'utf8');
+const htmlBuf = Buffer.from(finalHtml, 'utf8');
+fs.writeFileSync(outHtmlPath, htmlBuf);
 
-// Package Douyin Xiaozhan uploadable ZIP (contains index.html at root)
 const outZipPath = path.join(distDir, 'feiyue-daqiceng-douyin.zip');
-if (fs.existsSync(outZipPath)) fs.unlinkSync(outZipPath);
+const zipBuf = createSingleFileZip('index.html', htmlBuf);
+fs.writeFileSync(outZipPath, zipBuf);
 
-// Build ZIP via Python's stdlib zipfile (always available on Ubuntu, deterministic)
-execFileSync(
-  'python3',
-  [
-    '-c',
-    `import zipfile, sys
-with zipfile.ZipFile(sys.argv[1], 'w', compression=zipfile.ZIP_DEFLATED, compresslevel=9) as zf:
-    zf.write(sys.argv[2], arcname='index.html')
-`,
-    outZipPath,
-    outHtmlPath,
-  ],
-  { stdio: 'inherit' }
-);
-
-const htmlKb = (fs.statSync(outHtmlPath).size / 1024).toFixed(1);
-const zipKb = (fs.statSync(outZipPath).size / 1024).toFixed(1);
+const htmlKb = (htmlBuf.length / 1024).toFixed(1);
+const zipKb = (zipBuf.length / 1024).toFixed(1);
 console.log(`Built dist/index.html (${htmlKb} KB) and dist/feiyue-daqiceng-douyin.zip (${zipKb} KB)`);
