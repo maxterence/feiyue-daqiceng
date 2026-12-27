@@ -1,14 +1,8 @@
 import * as THREE from 'three';
-import {
-  LANDMARKS,
-  LUNAR_TRANSITION_DISTANCE,
-  getVehicleById,
-  getSpriteKey,
-} from './config.js';
+import { LANDMARKS, LUNAR_TRANSITION_DISTANCE } from './config.js';
 import { STATES } from './physics.js';
-import { SPRITE_DATA_URIS } from './sprites.js';
 
-const SCALE_Z = 1.45; // world units per meter along -Z
+const SCALE_Z = 1.45;
 const RAMP_LENGTH = 90;
 const RAMP_WIDTH = 11.5;
 
@@ -17,8 +11,7 @@ function lerp(a, b, t) {
 }
 
 function lerpColor(c1, c2, t) {
-  const k = Math.max(0, Math.min(1, t));
-  return c1.clone().lerp(c2, k);
+  return c1.clone().lerp(c2, Math.max(0, Math.min(1, t)));
 }
 
 function makeCanvasTexture(width, height, drawFn, { repeat = false } = {}) {
@@ -37,7 +30,6 @@ function makeCanvasTexture(width, height, drawFn, { repeat = false } = {}) {
 }
 
 function rampYAt(distFromStart) {
-  // Smooth dramatic ski-jump / mega-ramp curve rising steeply toward the lip
   const t = Math.max(0, Math.min(1, distFromStart / RAMP_LENGTH));
   return 2.5 + Math.pow(t, 2.15) * 28.0;
 }
@@ -49,7 +41,7 @@ function rampSlopeAngle(distFromStart) {
   return Math.atan2(y1 - y0, eps * 2);
 }
 
-function buildTextSprite(text, bg, fg = '#1A1A2E', width = 256, height = 84) {
+function buildTextSprite(text, bg, fg = '#1A1A2E', width = 280, height = 84) {
   const tex = makeCanvasTexture(width, height, (ctx, w, h) => {
     ctx.fillStyle = bg;
     ctx.strokeStyle = '#1A1A2E';
@@ -70,12 +62,414 @@ function buildTextSprite(text, bg, fg = '#1A1A2E', width = 256, height = 84) {
   return sp;
 }
 
+function createWheelMesh(radius = 0.78, thickness = 0.22) {
+  const wg = new THREE.Group();
+  const tireMat = new THREE.MeshLambertMaterial({ color: 0x1e293b });
+  const rimMat = new THREE.MeshLambertMaterial({ color: 0xf8fafc });
+  const spokeMat = new THREE.MeshLambertMaterial({ color: 0x94a3b8 });
+
+  const tire = new THREE.Mesh(new THREE.TorusGeometry(radius, thickness * 0.55, 10, 20), tireMat);
+  tire.rotation.y = Math.PI / 2;
+  wg.add(tire);
+
+  const hub = new THREE.Mesh(new THREE.CylinderGeometry(radius * 0.22, radius * 0.22, thickness * 1.1, 10), rimMat);
+  hub.rotation.z = Math.PI / 2;
+  wg.add(hub);
+
+  const spokeGeo = new THREE.CylinderGeometry(0.035, 0.035, radius * 1.85, 6);
+  for (let i = 0; i < 3; i++) {
+    const s = new THREE.Mesh(spokeGeo, spokeMat);
+    s.rotation.x = (i * Math.PI) / 3;
+    wg.add(s);
+  }
+  return wg;
+}
+
+function build3DRider(characterId, vehicleId) {
+  const rider = new THREE.Group();
+  const isCart = vehicleId === 'shopping_cart';
+  const isScooter = vehicleId === 'delivery_ebike';
+  const darkMat = new THREE.MeshLambertMaterial({ color: 0x1a1a2e });
+
+  if (characterId === 'naiwa') {
+    // Authentic Naiwa 3D character: smooth bright-yellow pear body, huge cream belly, green eyes, olive hands & webbed feet!
+    const yellowMat = new THREE.MeshLambertMaterial({ color: 0xffd62e });
+    const creamMat = new THREE.MeshLambertMaterial({ color: 0xfff0c2 });
+    const oliveMat = new THREE.MeshLambertMaterial({ color: 0x5c532d });
+    const eyeGreenMat = new THREE.MeshLambertMaterial({ color: 0x9be58f });
+
+    // Big pear torso/head sloping smoothly upward (no neck!)
+    const body = new THREE.Mesh(new THREE.SphereGeometry(0.86, 18, 16), yellowMat);
+    body.scale.set(0.95, 1.38, 0.92);
+    body.position.set(0, 1.48, 0.05);
+    body.rotation.x = 0.22;
+    rider.add(body);
+
+    const headDome = new THREE.Mesh(new THREE.SphereGeometry(0.56, 16, 14), yellowMat);
+    headDome.scale.set(0.98, 1.05, 0.9);
+    headDome.position.set(0, 2.35, -0.22);
+    rider.add(headDome);
+
+    // Cream protruding belly
+    const belly = new THREE.Mesh(new THREE.SphereGeometry(0.68, 14, 12), creamMat);
+    belly.scale.set(0.86, 1.08, 0.6);
+    belly.position.set(0, 1.38, -0.45);
+    rider.add(belly);
+
+    // Wide-set green frog eyes (visible from rear-3/4 angle too!)
+    [-0.36, 0.36].forEach((ex) => {
+      const eye = new THREE.Mesh(new THREE.SphereGeometry(0.22, 12, 10), eyeGreenMat);
+      eye.position.set(ex, 2.52, -0.58);
+      rider.add(eye);
+      const pupil = new THREE.Mesh(new THREE.SphereGeometry(0.11, 10, 8), darkMat);
+      pupil.position.set(ex * 1.02, 2.52, -0.76);
+      rider.add(pupil);
+    });
+
+    // Cute goofy butt dimple crease from behind + little back shadow
+    const hip = new THREE.Mesh(new THREE.SphereGeometry(0.76, 14, 10), yellowMat);
+    hip.scale.set(1.02, 0.65, 0.85);
+    hip.position.set(0, 0.92, 0.2);
+    rider.add(hip);
+
+    // Arms reaching forward to handlebars
+    const armGeo = new THREE.CylinderGeometry(0.12, 0.14, 1.08, 8);
+    [-0.58, 0.58].forEach((ax) => {
+      const arm = new THREE.Mesh(armGeo, yellowMat);
+      arm.position.set(ax, 1.72, -0.58);
+      arm.rotation.x = Math.PI / 2 - 0.35;
+      rider.add(arm);
+
+      const paw = new THREE.Mesh(new THREE.SphereGeometry(0.17, 10, 8), oliveMat);
+      paw.scale.set(1.0, 0.72, 1.25);
+      paw.position.set(ax, 1.56, -1.08);
+      rider.add(paw);
+    });
+
+    // Animated legs pedaling!
+    const legGeo = new THREE.CylinderGeometry(0.15, 0.13, 0.95, 8);
+    const legL = new THREE.Group();
+    legL.name = 'legL';
+    legL.position.set(-0.34, 0.95, 0.08);
+    const legLMesh = new THREE.Mesh(legGeo, yellowMat);
+    legLMesh.position.set(0, -0.42, 0);
+    const footL = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.14, 0.48), oliveMat);
+    footL.position.set(0, -0.88, -0.14);
+    legL.add(legLMesh, footL);
+
+    const legR = legL.clone();
+    legR.name = 'legR';
+    legR.position.x = 0.34;
+    rider.add(legL, legR);
+
+    // Bunny-ear yellow delivery helmet for e-bike!
+    if (isScooter) {
+      const helmetMat = new THREE.MeshLambertMaterial({ color: 0xffd426 });
+      const helmet = new THREE.Mesh(new THREE.SphereGeometry(0.62, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.6), helmetMat);
+      helmet.position.set(0, 2.52, -0.2);
+      rider.add(helmet);
+      const earGeo = new THREE.CapsuleGeometry(0.11, 0.56, 6, 8);
+      const eL = new THREE.Mesh(earGeo, helmetMat);
+      eL.position.set(-0.28, 3.16, -0.04);
+      eL.rotation.set(-0.45, 0, 0.25);
+      const eR = new THREE.Mesh(earGeo, helmetMat);
+      eR.position.set(0.28, 3.16, -0.04);
+      eR.rotation.set(-0.45, 0, -0.25);
+      rider.add(eL, eR);
+    }
+
+    if (isCart) {
+      rider.position.set(0, 0.08, 0.1);
+      rider.scale.set(0.92, 0.92, 0.92);
+    }
+  } else {
+    // 颜艺小哥 3D comic rider: bright orange hoodie, spiky black hair, fluttering red scarf, red sneakers!
+    const hoodieMat = new THREE.MeshLambertMaterial({ color: 0xff7a00 });
+    const pantsMat = new THREE.MeshLambertMaterial({ color: 0x1e293b });
+    const skinMat = new THREE.MeshLambertMaterial({ color: 0xffe0bd });
+    const shoeMat = new THREE.MeshLambertMaterial({ color: 0xff3d5a });
+    const hairMat = new THREE.MeshLambertMaterial({ color: 0x18181b });
+    const scarfMat = new THREE.MeshLambertMaterial({ color: 0xff2e4c });
+
+    // Torso
+    const torso = new THREE.Mesh(new THREE.BoxGeometry(0.98, 1.18, 0.62), hoodieMat);
+    torso.position.set(0, 1.62, -0.05);
+    torso.rotation.x = 0.35;
+    rider.add(torso);
+
+    // Backpack-like hood mound visible from behind
+    const hood = new THREE.Mesh(new THREE.SphereGeometry(0.38, 12, 10), hoodieMat);
+    hood.scale.set(1.15, 0.65, 0.95);
+    hood.position.set(0, 2.08, 0.26);
+    rider.add(hood);
+
+    // Head
+    const head = new THREE.Mesh(new THREE.SphereGeometry(0.5, 16, 14), skinMat);
+    head.position.set(0, 2.48, -0.26);
+    rider.add(head);
+
+    // Spiky anime hair (super recognizable from behind!)
+    const hairBase = new THREE.Mesh(new THREE.SphereGeometry(0.54, 14, 10), hairMat);
+    hairBase.position.set(0, 2.58, -0.18);
+    rider.add(hairBase);
+    const spikeGeo = new THREE.ConeGeometry(0.18, 0.62, 6);
+    [
+      [0, 2.86, 0.16, 1.1, 0],
+      [-0.32, 2.74, 0.14, 0.95, 0.45],
+      [0.32, 2.74, 0.14, 0.95, -0.45],
+      [0, 2.98, -0.12, 0.65, 0],
+    ].forEach(([sx, sy, sz, rx, rz]) => {
+      const sp = new THREE.Mesh(spikeGeo, hairMat);
+      sp.position.set(sx, sy, sz);
+      sp.rotation.set(rx, 0, rz);
+      rider.add(sp);
+    });
+
+    // Iconic fluttering RED SCARF trailing directly behind toward camera!
+    const scarfGroup = new THREE.Group();
+    scarfGroup.name = 'scarf';
+    scarfGroup.position.set(0, 2.15, 0.12);
+    const s1 = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.1, 1.05), scarfMat);
+    s1.position.set(-0.18, 0.02, 0.55);
+    s1.rotation.y = -0.15;
+    const s2 = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.09, 0.92), scarfMat);
+    s2.position.set(0.2, -0.04, 0.48);
+    s2.rotation.y = 0.18;
+    scarfGroup.add(s1, s2);
+    rider.add(scarfGroup);
+
+    // Arms reaching to handlebars
+    const armGeo = new THREE.CylinderGeometry(0.13, 0.12, 0.95, 8);
+    [-0.56, 0.56].forEach((ax) => {
+      const arm = new THREE.Mesh(armGeo, hoodieMat);
+      arm.position.set(ax, 1.82, -0.58);
+      arm.rotation.x = Math.PI / 2 - 0.3;
+      rider.add(arm);
+    });
+
+    // Pedaling legs + red sneakers
+    const legGeo = new THREE.CylinderGeometry(0.16, 0.14, 0.95, 8);
+    const legL = new THREE.Group();
+    legL.name = 'legL';
+    legL.position.set(-0.32, 1.02, 0.02);
+    const legLMesh = new THREE.Mesh(legGeo, pantsMat);
+    legLMesh.position.set(0, -0.42, 0);
+    const footL = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.18, 0.44), shoeMat);
+    footL.position.set(0, -0.88, -0.1);
+    legL.add(legLMesh, footL);
+    const legR = legL.clone();
+    legR.name = 'legR';
+    legR.position.x = 0.32;
+    rider.add(legL, legR);
+
+    if (isScooter) {
+      const helmetMat = new THREE.MeshLambertMaterial({ color: 0xffd426 });
+      const helmet = new THREE.Mesh(new THREE.SphereGeometry(0.58, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.6), helmetMat);
+      helmet.position.set(0, 2.58, -0.2);
+      rider.add(helmet);
+      const earGeo = new THREE.CapsuleGeometry(0.1, 0.5, 6, 8);
+      const eL = new THREE.Mesh(earGeo, helmetMat);
+      eL.position.set(-0.24, 3.16, -0.05);
+      eL.rotation.set(-0.45, 0, 0.25);
+      const eR = new THREE.Mesh(earGeo, helmetMat);
+      eR.position.set(0.24, 3.16, -0.05);
+      eR.rotation.set(-0.45, 0, -0.25);
+      rider.add(eL, eR);
+    }
+
+    if (isCart) {
+      rider.position.set(0, 0.06, 0.1);
+      rider.scale.set(0.92, 0.92, 0.92);
+    }
+  }
+
+  return rider;
+}
+
+function build3DVehicleAndRider(characterId, vehicleId) {
+  const root = new THREE.Group();
+  const darkMat = new THREE.MeshLambertMaterial({ color: 0x1e293b });
+  const chromeMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.65, roughness: 0.25 });
+  const redMat = new THREE.MeshLambertMaterial({ color: 0xff3d5a });
+  const yellowMat = new THREE.MeshLambertMaterial({ color: 0xffd426 });
+  const tealMat = new THREE.MeshLambertMaterial({ color: 0x1e6f50 });
+  const blueMat = new THREE.MeshLambertMaterial({ color: 0x1e88e5 });
+
+  const wheels = [];
+  let flames = null;
+
+  if (vehicleId === 'yellow_bike' || vehicleId === 'vintage_28' || vehicleId === 'rocket_bike') {
+    const frameMat =
+      vehicleId === 'vintage_28' ? tealMat : vehicleId === 'rocket_bike' ? redMat : yellowMat;
+
+    const rearWheel = createWheelMesh(0.8, 0.24);
+    rearWheel.position.set(0, 0.8, 1.25);
+    const frontWheel = createWheelMesh(0.8, 0.24);
+    frontWheel.position.set(0, 0.8, -1.35);
+    root.add(rearWheel, frontWheel);
+    wheels.push(rearWheel, frontWheel);
+
+    // Frame tube along Z
+    const topTube = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 2.2, 10), frameMat);
+    topTube.rotation.x = Math.PI / 2;
+    topTube.position.set(0, 1.25, -0.05);
+    const seatPost = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.11, 1.1, 10), frameMat);
+    seatPost.position.set(0, 0.9, 0.55);
+    seatPost.rotation.x = 0.25;
+    const fork = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.11, 1.35, 10), frameMat);
+    fork.position.set(0, 1.2, -1.18);
+    fork.rotation.x = -0.25;
+    root.add(topTube, seatPost, fork);
+
+    // Handlebars
+    const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 1.45, 10), chromeMat);
+    bar.rotation.z = Math.PI / 2;
+    bar.position.set(0, 1.8, -1.05);
+    root.add(bar);
+
+    // Saddle
+    const seat = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.22, 0.72), darkMat);
+    seat.position.set(0, 1.35, 0.58);
+    root.add(seat);
+
+    if (vehicleId === 'yellow_bike') {
+      // Front wire basket + boba milk tea cup
+      const basket = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.55, 0.65), yellowMat);
+      basket.position.set(0, 1.62, -1.48);
+      root.add(basket);
+      const cup = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.18, 0.14, 0.52, 12),
+        new THREE.MeshLambertMaterial({ color: 0xd9a07a })
+      );
+      cup.position.set(0.18, 2.02, -1.48);
+      const straw = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.4, 8), redMat);
+      straw.position.set(0.22, 2.34, -1.48);
+      straw.rotation.z = -0.22;
+      root.add(cup, straw);
+    } else if (vehicleId === 'vintage_28') {
+      // Classic red-white-blue woven sack strapped right behind rider!
+      const bagTex = makeCanvasTexture(128, 128, (ctx, w, h) => {
+        ctx.fillStyle = '#FFFFFF';
+        ctx.fillRect(0, 0, w, h);
+        for (let x = 0; x < w; x += 24) {
+          ctx.fillStyle = (x / 24) % 2 === 0 ? '#E63946' : '#2563EB';
+          ctx.fillRect(x, 0, 12, h);
+        }
+      });
+      const bag = new THREE.Mesh(
+        new THREE.BoxGeometry(1.15, 0.85, 0.92),
+        new THREE.MeshLambertMaterial({ map: bagTex })
+      );
+      bag.position.set(0, 1.65, 1.38);
+      root.add(bag);
+    } else if (vehicleId === 'rocket_bike') {
+      // Twin homemade red LPG gas cylinders firing flames straight toward camera!
+      flames = new THREE.Group();
+      flames.name = 'flames';
+      [-0.48, 0.48].forEach((tx) => {
+        const tank = new THREE.Mesh(new THREE.CylinderGeometry(0.38, 0.38, 1.45, 14), redMat);
+        tank.rotation.x = Math.PI / 2;
+        tank.position.set(tx, 1.48, 1.36);
+        root.add(tank);
+
+        const cap = new THREE.Mesh(new THREE.SphereGeometry(0.38, 12, 8), redMat);
+        cap.position.set(tx, 1.48, 0.68);
+        root.add(cap);
+
+        const outerFlame = new THREE.Mesh(
+          new THREE.ConeGeometry(0.36, 1.9, 10),
+          new THREE.MeshBasicMaterial({ color: 0xff6b00, transparent: true, opacity: 0.9 })
+        );
+        outerFlame.rotation.x = Math.PI / 2;
+        outerFlame.position.set(tx, 1.48, 2.95);
+        const innerFlame = new THREE.Mesh(
+          new THREE.ConeGeometry(0.2, 1.2, 10),
+          new THREE.MeshBasicMaterial({ color: 0x00f5ff })
+        );
+        innerFlame.rotation.x = Math.PI / 2;
+        innerFlame.position.set(tx, 1.48, 2.55);
+        flames.add(outerFlame, innerFlame);
+      });
+      root.add(flames);
+    }
+  } else if (vehicleId === 'shopping_cart') {
+    // Tiny crazy wheels
+    [
+      [-0.65, 0.35, 0.95],
+      [0.65, 0.35, 0.95],
+      [-0.65, 0.35, -0.95],
+      [0.65, 0.35, -0.95],
+    ].forEach(([wx, wy, wz]) => {
+      const w = createWheelMesh(0.32, 0.16);
+      w.position.set(wx, wy, wz);
+      root.add(w);
+      wheels.push(w);
+    });
+
+    // Metallic shopping cart frame + wireframe cage
+    const cartBase = new THREE.Mesh(new THREE.BoxGeometry(1.45, 0.16, 2.2), chromeMat);
+    cartBase.position.set(0, 0.72, 0);
+    root.add(cartBase);
+
+    const cage = new THREE.Mesh(
+      new THREE.BoxGeometry(1.52, 1.25, 2.25),
+      new THREE.MeshLambertMaterial({ color: 0xe2e8f0, wireframe: true })
+    );
+    cage.position.set(0, 1.4, 0);
+    root.add(cage);
+
+    const redHandle = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 1.56, 10), redMat);
+    redHandle.rotation.z = Math.PI / 2;
+    redHandle.position.set(0, 2.15, 1.18);
+    root.add(redHandle);
+  } else if (vehicleId === 'delivery_ebike') {
+    // Chunky blue & yellow delivery scooter + glowing yellow insulated box on back!
+    const rw = createWheelMesh(0.68, 0.36);
+    rw.position.set(0, 0.68, 1.15);
+    const fw = createWheelMesh(0.68, 0.36);
+    fw.position.set(0, 0.68, -1.25);
+    root.add(rw, fw);
+    wheels.push(rw, fw);
+
+    const deck = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.42, 2.4), blueMat);
+    deck.position.set(0, 0.85, 0);
+    const frontShield = new THREE.Mesh(new THREE.BoxGeometry(1.25, 1.45, 0.55), blueMat);
+    frontShield.position.set(0, 1.55, -1.15);
+    frontShield.rotation.x = 0.2;
+    root.add(deck, frontShield);
+
+    // Iconic big yellow delivery box facing the camera!
+    const box = new THREE.Mesh(new THREE.BoxGeometry(1.38, 1.22, 1.18), yellowMat);
+    box.position.set(0, 1.72, 1.28);
+    root.add(box);
+    const label = buildTextSprite('急送外卖', '#FFE135', '#1A1A2E', 220, 80);
+    label.scale.set(1.25, 0.46, 1);
+    label.position.set(0, 1.75, 1.9);
+    root.add(label);
+
+    const taillight = new THREE.Mesh(
+      new THREE.BoxGeometry(0.68, 0.16, 0.12),
+      new THREE.MeshBasicMaterial({ color: 0xff2e4c })
+    );
+    taillight.position.set(0, 0.96, 1.32);
+    root.add(taillight);
+  }
+
+  const rider = build3DRider(characterId, vehicleId);
+  if (vehicleId === 'delivery_ebike') {
+    rider.position.set(0, 0.08, -0.2);
+  }
+  root.add(rider);
+
+  root.userData = { wheels, rider, flames };
+  return root;
+}
+
 function createLandmark3D(landmark) {
   const g = new THREE.Group();
   const darkMat = new THREE.MeshLambertMaterial({ color: 0x1a1a2e });
   const whiteMat = new THREE.MeshLambertMaterial({ color: 0xffffff });
   const redMat = new THREE.MeshLambertMaterial({ color: 0xff3d5a });
-  const yellowMat = new THREE.MeshLambertMaterial({ color: 0xffe135 });
   const orangeMat = new THREE.MeshLambertMaterial({ color: 0xff7a00 });
   const blueMat = new THREE.MeshLambertMaterial({ color: 0x2563eb });
   const skyBlueMat = new THREE.MeshLambertMaterial({ color: 0x38bdf8 });
@@ -83,54 +477,38 @@ function createLandmark3D(landmark) {
   const greenMat = new THREE.MeshLambertMaterial({ color: 0x16a34a });
 
   if (landmark.id === 'goose') {
-    // Giant hilarious 3D village goose waving right beside the track!
     const body = new THREE.Mesh(new THREE.SphereGeometry(4.2, 16, 12), whiteMat);
     body.scale.set(1.0, 0.85, 1.3);
-    body.position.set(10, 4.0, 0);
+    body.position.set(12, 4.0, 0);
     g.add(body);
-
     const neck = new THREE.Mesh(new THREE.CylinderGeometry(1.1, 1.5, 9.5, 12), whiteMat);
-    neck.position.set(10, 9.5, 2.2);
+    neck.position.set(12, 9.5, 2.2);
     neck.rotation.x = -0.25;
     g.add(neck);
-
     const head = new THREE.Mesh(new THREE.SphereGeometry(1.7, 14, 12), whiteMat);
-    head.position.set(10, 14.2, 3.2);
+    head.position.set(12, 14.2, 3.2);
     g.add(head);
-
     const beak = new THREE.Mesh(new THREE.BoxGeometry(2.0, 0.85, 2.8), orangeMat);
-    beak.position.set(10, 13.8, 5.1);
+    beak.position.set(12, 13.8, 5.1);
     g.add(beak);
-
     const eyeL = new THREE.Mesh(new THREE.SphereGeometry(0.32, 8, 8), darkMat);
-    eyeL.position.set(9.1, 14.6, 4.5);
+    eyeL.position.set(11.1, 14.6, 4.5);
     const eyeR = eyeL.clone();
-    eyeR.position.x = 10.9;
+    eyeR.position.x = 12.9;
     g.add(eyeL, eyeR);
-
     const sign = buildTextSprite('⚠ 村口大鹅 100m', '#FFE135', '#1A1A2E', 320, 84);
-    sign.position.set(10, 20.5, 2);
+    sign.position.set(12, 20.5, 2);
     g.add(sign);
-
-    // Mirror tiny goose on left waving wings
-    const leftGoose = body.clone();
-    leftGoose.scale.set(0.65, 0.6, 0.85);
-    leftGoose.position.set(-12, 2.8, 4);
-    g.add(leftGoose);
   } else if (landmark.id === 'guard_booth') {
     const booth = new THREE.Mesh(new THREE.BoxGeometry(9, 10, 9), new THREE.MeshLambertMaterial({ color: 0xe2e8f0 }));
     booth.position.set(-14, 5, 0);
     g.add(booth);
-
     const roof = new THREE.Mesh(new THREE.BoxGeometry(11.5, 1.8, 11.5), blueMat);
     roof.position.set(-14, 10.8, 0);
     g.add(roof);
-
     const win = new THREE.Mesh(new THREE.BoxGeometry(6.5, 3.2, 9.3), skyBlueMat);
     win.position.set(-14, 6.2, 0);
     g.add(win);
-
-    // Barrier pole lifted halfway across the track!
     const polePivot = new THREE.Group();
     polePivot.position.set(-8.5, 3.4, 0);
     polePivot.rotation.z = 0.42;
@@ -143,49 +521,38 @@ function createLandmark3D(landmark) {
       polePivot.add(stripe);
     }
     g.add(polePivot);
-
     const sign = buildTextSprite('保安亭 250m', '#2563EB', '#FFFFFF', 280, 80);
     sign.position.set(-14, 16.5, 0);
     g.add(sign);
   } else if (landmark.id === 'etc_gate') {
-    // Huge green highway ETC gantry spanning right over your flight!
     const legL = new THREE.Mesh(new THREE.BoxGeometry(2.6, 26, 2.6), greyMat);
     legL.position.set(-18, 13, 0);
     const legR = legL.clone();
     legR.position.x = 18;
     g.add(legL, legR);
-
     const beam = new THREE.Mesh(new THREE.BoxGeometry(40, 6.2, 3.2), greenMat);
     beam.position.set(0, 24.5, 0);
     g.add(beam);
-
     const label = buildTextSprite('ETC 免密飞过 500m', '#16A34A', '#FFFFFF', 420, 88);
     label.scale.set(22, 4.8, 1);
     label.position.set(0, 24.5, 2.2);
     g.add(label);
   } else if (landmark.id === 'sea_bridge') {
-    // Twin towering red suspension bridge pylons + ocean ribbon below
     const pylonGeo = new THREE.BoxGeometry(4.2, 68, 4.2);
     const pL = new THREE.Mesh(pylonGeo, redMat);
     pL.position.set(-22, 34, 0);
     const pR = pL.clone();
     pR.position.x = 22;
     g.add(pL, pR);
-
     const cross1 = new THREE.Mesh(new THREE.BoxGeometry(46, 3.5, 3.5), redMat);
     cross1.position.set(0, 48, 0);
     const cross2 = cross1.clone();
     cross2.position.y = 26;
     g.add(cross1, cross2);
-
-    const sea = new THREE.Mesh(
-      new THREE.PlaneGeometry(360, 120),
-      new THREE.MeshLambertMaterial({ color: 0x0ea5e9 })
-    );
+    const sea = new THREE.Mesh(new THREE.PlaneGeometry(360, 120), new THREE.MeshLambertMaterial({ color: 0x0ea5e9 }));
     sea.rotation.x = -Math.PI / 2;
     sea.position.set(0, 0.25, 0);
     g.add(sea);
-
     const label = buildTextSprite('跨海大桥 800m', '#EF4444', '#FFFFFF', 320, 84);
     label.scale.set(20, 5.2, 1);
     label.position.set(0, 58, 0);
@@ -212,7 +579,6 @@ function createLandmark3D(landmark) {
     label.position.set(0, 88, 0);
     g.add(label);
   } else if (landmark.id === 'airliner') {
-    // Detailed commercial jetliner cruising high across your view!
     const jet = new THREE.Group();
     const fuse = new THREE.Mesh(new THREE.CylinderGeometry(2.6, 2.2, 26, 16), whiteMat);
     fuse.rotation.z = Math.PI / 2;
@@ -226,18 +592,13 @@ function createLandmark3D(landmark) {
     const tail = new THREE.Mesh(new THREE.BoxGeometry(5, 7, 0.8), redMat);
     tail.position.set(-10.5, 3.5, 0);
     jet.add(tail);
-    const stripe = new THREE.Mesh(new THREE.BoxGeometry(24, 0.9, 5.3), skyBlueMat);
-    jet.add(stripe);
-    jet.position.set(0, 0, 0);
     jet.rotation.y = 0.25;
     g.add(jet);
-
     const label = buildTextSprite('民航航线 1800m', '#FFFFFF', '#1A1A2E', 340, 84);
     label.scale.set(22, 5.4, 1);
     label.position.set(0, 12, 0);
     g.add(label);
   } else if (landmark.id === 'iss') {
-    // Glowing ISS with golden solar arrays
     const solarMat = new THREE.MeshLambertMaterial({ color: 0xf59e0b, emissive: 0x553300 });
     const core = new THREE.Mesh(new THREE.CylinderGeometry(2.8, 2.8, 24, 14), new THREE.MeshLambertMaterial({ color: 0xe2e8f0 }));
     core.rotation.z = Math.PI / 2;
@@ -256,11 +617,7 @@ function createLandmark3D(landmark) {
     label.position.set(0, 22, 0);
     g.add(label);
   } else if (landmark.id === 'moon_crater') {
-    // Lunar crater + planted red flag
-    const crater = new THREE.Mesh(
-      new THREE.TorusGeometry(16, 2.8, 10, 28),
-      new THREE.MeshLambertMaterial({ color: 0x94a3b8 })
-    );
+    const crater = new THREE.Mesh(new THREE.TorusGeometry(16, 2.8, 10, 28), new THREE.MeshLambertMaterial({ color: 0x94a3b8 }));
     crater.rotation.x = Math.PI / 2;
     crater.position.set(0, 0.6, 0);
     g.add(crater);
@@ -279,184 +636,6 @@ function createLandmark3D(landmark) {
   return g;
 }
 
-function buildHandlebarCockpit(vehicleId, spriteTex) {
-  const root = new THREE.Group();
-  const darkMat = new THREE.MeshLambertMaterial({ color: 0x1e293b });
-  const chromeMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.65, roughness: 0.28 });
-  const redMat = new THREE.MeshLambertMaterial({ color: 0xff3d5a });
-  const yellowMat = new THREE.MeshLambertMaterial({ color: 0xffd426 });
-  const blueMat = new THREE.MeshLambertMaterial({ color: 0x1e88e5 });
-  const tealMat = new THREE.MeshLambertMaterial({ color: 0x1e6f50 });
-
-  // Mascot sticker/bobblehead sprite mounted on stem (updated on character switch!)
-  const mascotMat = new THREE.SpriteMaterial({
-    map: spriteTex || null,
-    transparent: true,
-    depthTest: false,
-  });
-  const mascot = new THREE.Sprite(mascotMat);
-  mascot.name = 'mascot';
-  mascot.scale.set(0.56, 0.56, 1);
-  mascot.position.set(0, -0.34, -1.18);
-  mascot.renderOrder = 20;
-
-  if (vehicleId === 'yellow_bike') {
-    const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.032, 1.38, 12), yellowMat);
-    bar.rotation.z = Math.PI / 2;
-    bar.position.set(0, -0.52, -1.05);
-    root.add(bar);
-
-    const gripGeo = new THREE.CylinderGeometry(0.048, 0.048, 0.26, 12);
-    const gripL = new THREE.Mesh(gripGeo, darkMat);
-    gripL.rotation.z = Math.PI / 2;
-    gripL.position.set(-0.62, -0.52, -1.05);
-    const gripR = gripL.clone();
-    gripR.position.x = 0.62;
-    root.add(gripL, gripR);
-
-    // Chrome bell
-    const bell = new THREE.Mesh(new THREE.SphereGeometry(0.075, 14, 10), chromeMat);
-    bell.position.set(-0.36, -0.44, -1.04);
-    root.add(bell);
-
-    // Yellow front wire basket + sloshing boba milk tea!
-    const basket = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.3, 0.4), yellowMat);
-    basket.position.set(0, -0.68, -1.42);
-    const basketWire = new THREE.Mesh(
-      new THREE.BoxGeometry(0.58, 0.32, 0.42),
-      new THREE.MeshBasicMaterial({ color: 0x1a1a2e, wireframe: true })
-    );
-    basketWire.position.copy(basket.position);
-    root.add(basket, basketWire);
-
-    const cup = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.095, 0.075, 0.26, 12),
-      new THREE.MeshLambertMaterial({ color: 0xd9a07a })
-    );
-    cup.position.set(0.14, -0.47, -1.42);
-    cup.rotation.z = -0.1;
-    const straw = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.2, 8), redMat);
-    straw.position.set(0.17, -0.32, -1.42);
-    straw.rotation.z = -0.18;
-    root.add(cup, straw);
-
-    mascot.position.set(-0.08, -0.4, -1.26);
-    mascot.scale.set(0.46, 0.46, 1);
-  } else if (vehicleId === 'vintage_28') {
-    const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.036, 1.48, 12), tealMat);
-    bar.rotation.z = Math.PI / 2;
-    bar.position.set(0, -0.5, -1.05);
-    root.add(bar);
-
-    const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.045, 0.38, 10), chromeMat);
-    stem.position.set(0, -0.68, -1.1);
-    root.add(stem);
-
-    const headlight = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.08, 0.16, 14), chromeMat);
-    headlight.rotation.x = Math.PI / 2;
-    headlight.position.set(0, -0.68, -1.32);
-    root.add(headlight);
-
-    const lens = new THREE.Mesh(
-      new THREE.CircleGeometry(0.1, 14),
-      new THREE.MeshBasicMaterial({ color: 0xfff7b2 })
-    );
-    lens.position.set(0, -0.68, -1.41);
-    lens.rotation.y = Math.PI;
-    root.add(lens);
-
-    mascot.position.set(0, -0.38, -1.22);
-    mascot.scale.set(0.48, 0.48, 1);
-  } else if (vehicleId === 'shopping_cart') {
-    // Looking straight over the red shopping cart handle & chrome wire cage!
-    const handle = new THREE.Mesh(new THREE.CylinderGeometry(0.048, 0.048, 1.42, 12), redMat);
-    handle.rotation.z = Math.PI / 2;
-    handle.position.set(0, -0.46, -0.96);
-    root.add(handle);
-
-    const railL = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.88, 10), chromeMat);
-    railL.rotation.x = Math.PI / 2;
-    railL.position.set(-0.62, -0.56, -1.35);
-    const railR = railL.clone();
-    railR.position.x = 0.62;
-    root.add(railL, railR);
-
-    const frontGrate = new THREE.Mesh(
-      new THREE.BoxGeometry(1.24, 0.34, 0.06),
-      new THREE.MeshBasicMaterial({ color: 0xcbd5e1, wireframe: true })
-    );
-    frontGrate.position.set(0, -0.66, -1.72);
-    root.add(frontGrate);
-
-    mascot.position.set(0.2, -0.46, -1.35);
-    mascot.scale.set(0.46, 0.46, 1);
-  } else if (vehicleId === 'delivery_ebike') {
-    // Chunky delivery scooter dash + glowing screen + bunny ears peeking!
-    const fairing = new THREE.Mesh(new THREE.BoxGeometry(1.25, 0.42, 0.36), blueMat);
-    fairing.position.set(0, -0.62, -1.16);
-    root.add(fairing);
-
-    const dash = new THREE.Mesh(
-      new THREE.PlaneGeometry(0.44, 0.18),
-      new THREE.MeshBasicMaterial({ color: 0x0f172a })
-    );
-    dash.position.set(0, -0.48, -0.97);
-    root.add(dash);
-
-    const screenGlow = new THREE.Mesh(
-      new THREE.PlaneGeometry(0.38, 0.12),
-      new THREE.MeshBasicMaterial({ color: 0x38bdf8 })
-    );
-    screenGlow.position.set(0, -0.48, -0.965);
-    root.add(screenGlow);
-
-    // Floppy yellow bunny ears peeking right above visor edge!
-    const earGeo = new THREE.CapsuleGeometry(0.055, 0.24, 8, 10);
-    const earL = new THREE.Mesh(earGeo, yellowMat);
-    earL.position.set(-0.4, 0.66, -0.95);
-    earL.rotation.z = 0.25;
-    const earR = new THREE.Mesh(earGeo, yellowMat);
-    earR.position.set(0.4, 0.66, -0.95);
-    earR.rotation.z = -0.25;
-    root.add(earL, earR);
-
-    mascot.position.set(0, -0.32, -1.15);
-    mascot.scale.set(0.48, 0.48, 1);
-  } else if (vehicleId === 'rocket_bike') {
-    // Red racing bars + twin gauges + glowing boost lamps!
-    const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.036, 1.44, 12), redMat);
-    bar.rotation.z = Math.PI / 2;
-    bar.position.set(0, -0.5, -1.04);
-    root.add(bar);
-
-    const gaugeGeo = new THREE.CylinderGeometry(0.09, 0.09, 0.08, 16);
-    const gL = new THREE.Mesh(gaugeGeo, darkMat);
-    gL.rotation.x = Math.PI / 2 - 0.3;
-    gL.position.set(-0.22, -0.42, -1.1);
-    const gR = gL.clone();
-    gR.position.x = 0.22;
-    root.add(gL, gR);
-
-    const glowL = new THREE.Mesh(
-      new THREE.CircleGeometry(0.072, 14),
-      new THREE.MeshBasicMaterial({ color: 0x00f5ff })
-    );
-    glowL.position.set(-0.22, -0.42, -1.055);
-    const glowR = new THREE.Mesh(
-      new THREE.CircleGeometry(0.072, 14),
-      new THREE.MeshBasicMaterial({ color: 0xff6b00 })
-    );
-    glowR.position.set(0.22, -0.42, -1.055);
-    root.add(glowL, glowR);
-
-    mascot.position.set(0, -0.32, -1.2);
-    mascot.scale.set(0.5, 0.5, 1);
-  }
-
-  root.add(mascot);
-  return root;
-}
-
 export function createRenderer3D(glCanvas, fxCanvas) {
   const fxCtx = fxCanvas.getContext('2d');
   let webglOk = true;
@@ -467,7 +646,7 @@ export function createRenderer3D(glCanvas, fxCanvas) {
       canvas: glCanvas,
       antialias: true,
       alpha: false,
-      preserveDrawingBuffer: true, // Required so Guinness poster captures real 3D frame!
+      preserveDrawingBuffer: true,
     });
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75));
     renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -476,31 +655,26 @@ export function createRenderer3D(glCanvas, fxCanvas) {
   }
 
   const scene = new THREE.Scene();
-  const skyColor = new THREE.Color('#38BDF8');
-  scene.background = skyColor;
+  scene.background = new THREE.Color('#38BDF8');
   scene.fog = new THREE.FogExp2('#93E5FF', 0.0018);
 
-  const camera = new THREE.PerspectiveCamera(68, 9 / 16, 0.12, 3600);
-  scene.add(camera);
+  const camera = new THREE.PerspectiveCamera(64, 9 / 16, 0.2, 3600);
 
-  // Bright comic daylight lighting
-  const hemiLight = new THREE.HemisphereLight(0xffffff, 0x52d669, 1.25);
+  const hemiLight = new THREE.HemisphereLight(0xffffff, 0x52d669, 1.3);
   scene.add(hemiLight);
   const sunLight = new THREE.DirectionalLight(0xfff5cc, 1.55);
-  sunLight.position.set(40, 120, 60);
+  sunLight.position.set(35, 110, 75);
   scene.add(sunLight);
 
-  // Ground textures (Earth grass track & Moon cratered surface)
+  // Ground textures
   const grassTex = makeCanvasTexture(
     512,
     512,
     (ctx, w, h) => {
       ctx.fillStyle = '#4ADE80';
       ctx.fillRect(0, 0, w, h);
-      // Alternating mowed grass stripes
       ctx.fillStyle = '#22C55E';
       for (let y = 0; y < h; y += 128) ctx.fillRect(0, y, w, 64);
-      // Center asphalt racing lane for exhilarating FPV depth reference
       ctx.fillStyle = '#334155';
       ctx.fillRect(w * 0.36, 0, w * 0.28, h);
       ctx.fillStyle = '#FFE135';
@@ -546,7 +720,7 @@ export function createRenderer3D(glCanvas, fxCanvas) {
   groundPlane.position.set(0, 0, -4000);
   scene.add(groundPlane);
 
-  // Build the iconic curved 3D wooden/orange mega-ramp at the start!
+  // Curved 3D mega-ramp
   const rampGroup = new THREE.Group();
   const rampTex = makeCanvasTexture(
     256,
@@ -554,7 +728,6 @@ export function createRenderer3D(glCanvas, fxCanvas) {
     (ctx, w, h) => {
       ctx.fillStyle = '#334155';
       ctx.fillRect(0, 0, w, h);
-      // Glowing chevron launch arrows whipping beneath your front wheel!
       ctx.strokeStyle = '#FFE135';
       ctx.lineWidth = 14;
       for (let y = 32; y < h; y += 96) {
@@ -564,7 +737,6 @@ export function createRenderer3D(glCanvas, fxCanvas) {
         ctx.lineTo(w - 42, y + 36);
         ctx.stroke();
       }
-      // Bold orange racing edge rails
       ctx.fillStyle = '#FF7A00';
       ctx.fillRect(0, 0, 22, h);
       ctx.fillRect(w - 22, 0, 22, h);
@@ -601,7 +773,6 @@ export function createRenderer3D(glCanvas, fxCanvas) {
   );
   rampGroup.add(rampMesh);
 
-  // Glowing golden/green Launch Gate Arch right at the ramp lip!
   const lipY = rampYAt(RAMP_LENGTH);
   const archMat = new THREE.MeshBasicMaterial({ color: 0xffe135 });
   const pillarGeo = new THREE.BoxGeometry(0.9, 10, 0.9);
@@ -618,7 +789,6 @@ export function createRenderer3D(glCanvas, fxCanvas) {
   launchBanner.position.set(0, lipY + 11.4, -RAMP_LENGTH);
   rampGroup.add(launchBanner);
 
-  // Ramp side support columns
   const colMat = new THREE.MeshLambertMaterial({ color: 0xff9f1c });
   for (let i = 1; i <= 5; i++) {
     const d = (i / 5) * RAMP_LENGTH;
@@ -632,8 +802,7 @@ export function createRenderer3D(glCanvas, fxCanvas) {
   }
   scene.add(rampGroup);
 
-  // Fluffy 3D cloud puffs along the ascent!
-  const cloudGroup = new THREE.Group();
+  // Clouds
   const cloudMat = new THREE.MeshLambertMaterial({ color: 0xffffff, transparent: true, opacity: 0.94 });
   for (let i = 0; i < 48; i++) {
     const puff = new THREE.Group();
@@ -649,11 +818,10 @@ export function createRenderer3D(glCanvas, fxCanvas) {
       35 + ((i * 29) % 210),
       -120 - i * 85
     );
-    cloudGroup.add(puff);
+    scene.add(puff);
   }
-  scene.add(cloudGroup);
 
-  // Starfield for stratosphere & space
+  // Stars
   const starGeo = new THREE.BufferGeometry();
   const starCount = 420;
   const starPos = new Float32Array(starCount * 3);
@@ -667,14 +835,22 @@ export function createRenderer3D(glCanvas, fxCanvas) {
   const starField = new THREE.Points(starGeo, starMat);
   scene.add(starField);
 
-  // Giant glowing Moon ahead on the horizon (always teases the player!)
+  // Horizon Moon
   const moonMesh = new THREE.Mesh(
     new THREE.SphereGeometry(56, 24, 18),
     new THREE.MeshBasicMaterial({ color: 0xfff7d6 })
   );
   scene.add(moonMesh);
 
-  // Place all 9 real 3D landmarks along the flight corridor!
+  // Ground shadow blob under the character for strong depth cues
+  const shadowBlob = new THREE.Mesh(
+    new THREE.CircleGeometry(1.7, 16),
+    new THREE.MeshBasicMaterial({ color: 0x0f172a, transparent: true, opacity: 0.3 })
+  );
+  shadowBlob.rotation.x = -Math.PI / 2;
+  scene.add(shadowBlob);
+
+  // 9 real 3D landmarks
   const landmarkGroups = [];
   for (const lm of LANDMARKS) {
     if (lm.distance === 0) continue;
@@ -688,31 +864,16 @@ export function createRenderer3D(glCanvas, fxCanvas) {
     landmarkGroups.push({ lm, obj });
   }
 
-  // Sprite texture cache (transparent PNGs only, zero WebP)
-  const texLoader = new THREE.TextureLoader();
-  const spriteTexCache = {};
-  function getSpriteTexture(charId, vehId) {
-    const key = getSpriteKey(charId, vehId);
-    if (!spriteTexCache[key]) {
-      const tex = texLoader.load(SPRITE_DATA_URIS[key]);
-      tex.colorSpace = THREE.SRGBColorSpace;
-      spriteTexCache[key] = tex;
-    }
-    return spriteTexCache[key];
-  }
-
-  // Active first-person handlebar cockpit attached directly to camera
-  let currentCockpitKey = '';
-  let cockpit = null;
-  function ensureCockpit(characterId, vehicleId) {
+  // Active 3D actor (character + vehicle) in the world!
+  let currentActorKey = '';
+  let actor = null;
+  function ensureActor(characterId, vehicleId) {
     const key = `${characterId}_${vehicleId}`;
-    if (key === currentCockpitKey && cockpit) return;
-    if (cockpit) {
-      camera.remove(cockpit);
-    }
-    cockpit = buildHandlebarCockpit(vehicleId, getSpriteTexture(characterId, vehicleId));
-    camera.add(cockpit);
-    currentCockpitKey = key;
+    if (key === currentActorKey && actor) return;
+    if (actor) scene.remove(actor);
+    actor = build3DVehicleAndRider(characterId, vehicleId);
+    scene.add(actor);
+    currentActorKey = key;
   }
 
   // 2D FX Overlay state
@@ -735,9 +896,7 @@ export function createRenderer3D(glCanvas, fxCanvas) {
     logicH = h;
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
-    if (renderer) {
-      renderer.setSize(w, h, false);
-    }
+    if (renderer) renderer.setSize(w, h, false);
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
     fxCanvas.width = w * dpr;
     fxCanvas.height = h * dpr;
@@ -755,10 +914,10 @@ export function createRenderer3D(glCanvas, fxCanvas) {
   function spawnTapFx(x, y, text) {
     tapSide = -tapSide;
     tapPump = 1.0;
-    shake = Math.min(0.6, shake + 0.16);
+    shake = Math.min(0.55, shake + 0.14);
     popups.push({
-      x: logicW * (0.28 + Math.random() * 0.44),
-      y: logicH * (0.34 + Math.random() * 0.14),
+      x: logicW * (0.25 + Math.random() * 0.5),
+      y: logicH * (0.3 + Math.random() * 0.14),
       vy: -78,
       text,
       color: '#FFE135',
@@ -770,13 +929,13 @@ export function createRenderer3D(glCanvas, fxCanvas) {
   }
 
   function spawnBurstFx(x, y, color = '#FFE135', count = 20, bigText = null) {
-    shake = 0.72;
-    flashAlpha = 0.42;
+    shake = 0.65;
+    flashAlpha = 0.36;
     flashColor = color;
     if (bigText) {
       popups.push({
         x: logicW * 0.5,
-        y: logicH * 0.3,
+        y: logicH * 0.28,
         vy: -36,
         text: bigText,
         color,
@@ -805,17 +964,13 @@ export function createRenderer3D(glCanvas, fxCanvas) {
 
     const alt = isLunar ? 2600 : Math.max(0, visualAlt);
     let bg;
-    if (alt < 600) {
-      bg = lerpColor(cDay, cSunset, alt / 600);
-    } else if (alt < 1500) {
-      bg = lerpColor(cSunset, cStrat, (alt - 600) / 900);
-    } else {
-      bg = lerpColor(cStrat, cSpace, Math.min(1, (alt - 1500) / 900));
-    }
+    if (alt < 600) bg = lerpColor(cDay, cSunset, alt / 600);
+    else if (alt < 1500) bg = lerpColor(cSunset, cStrat, (alt - 600) / 900);
+    else bg = lerpColor(cStrat, cSpace, Math.min(1, (alt - 1500) / 900));
+
     scene.background.copy(bg);
     scene.fog.color.copy(bg);
     scene.fog.density = isLunar ? 0.0005 : lerp(0.0018, 0.00035, Math.min(1, alt / 2200));
-
     starMat.opacity = isLunar ? 0.95 : Math.max(0, Math.min(1, (alt - 900) / 900));
     groundPlane.material = isLunar ? groundMatMoon : groundMatEarth;
   }
@@ -823,7 +978,6 @@ export function createRenderer3D(glCanvas, fxCanvas) {
   function drawOverlayFx(st, dt) {
     fxCtx.clearRect(0, 0, logicW, logicH);
 
-    // Impact flash
     if (flashAlpha > 0.01) {
       fxCtx.save();
       fxCtx.globalAlpha = flashAlpha;
@@ -832,7 +986,6 @@ export function createRenderer3D(glCanvas, fxCanvas) {
       fxCtx.restore();
     }
 
-    // Radial FPV comic speed lines!
     const speedIntensity =
       st.state === STATES.PEDAL
         ? st.speedRatio
@@ -843,17 +996,17 @@ export function createRenderer3D(glCanvas, fxCanvas) {
           : 0;
     if (speedIntensity > 0.25) {
       const cx = logicW * 0.5;
-      const cy = logicH * 0.46;
-      const innerR = Math.min(logicW, logicH) * 0.3;
+      const cy = logicH * 0.45;
+      const innerR = Math.min(logicW, logicH) * 0.34;
       const outerR = Math.max(logicW, logicH) * 0.78;
       fxCtx.save();
       fxCtx.strokeStyle =
         st.isLunar || st.visualAltitude > 1200
           ? `rgba(255, 255, 255, ${Math.min(0.55, (speedIntensity - 0.25) * 0.55)})`
-          : `rgba(26, 26, 46, ${Math.min(0.38, (speedIntensity - 0.25) * 0.42)})`;
+          : `rgba(26, 26, 46, ${Math.min(0.35, (speedIntensity - 0.25) * 0.4)})`;
       fxCtx.lineWidth = 2.6;
-      for (let i = 0; i < 24; i++) {
-        const a = (i / 24) * Math.PI * 2 + time * 3.0;
+      for (let i = 0; i < 22; i++) {
+        const a = (i / 22) * Math.PI * 2 + time * 3.0;
         const jitter = (i % 3) * 18;
         fxCtx.beginPath();
         fxCtx.moveTo(cx + Math.cos(a) * (innerR + jitter), cy + Math.sin(a) * (innerR + jitter));
@@ -863,9 +1016,9 @@ export function createRenderer3D(glCanvas, fxCanvas) {
       fxCtx.restore();
     }
 
-    // FPV curved Takeoff Timing Gauge during RAMP_APPROACH!
+    // Timing gauge during RAMP_APPROACH
     if (st.state === STATES.RAMP_APPROACH) {
-      const barW = Math.min(280, logicW - 96);
+      const barW = Math.min(280, logicW - 72);
       const barH = 26;
       const bx = (logicW - barW) / 2;
       const by = logicH - 165;
@@ -906,7 +1059,6 @@ export function createRenderer3D(glCanvas, fxCanvas) {
       fxCtx.restore();
     }
 
-    // Pop-up comic words
     for (let i = popups.length - 1; i >= 0; i--) {
       const pop = popups[i];
       pop.life -= dt;
@@ -929,18 +1081,16 @@ export function createRenderer3D(glCanvas, fxCanvas) {
       fxCtx.restore();
     }
 
-    // Landmark flyby banner
     if (banner) {
       banner.life -= dt;
-      if (banner.life <= 0) {
-        banner = null;
-      } else {
+      if (banner.life <= 0) banner = null;
+      else {
         const enter = Math.min(1, (banner.maxLife - banner.life) * 6);
         const exit = Math.min(1, banner.life * 4);
         const alpha = Math.min(enter, exit);
         fxCtx.save();
         fxCtx.globalAlpha = alpha;
-        fxCtx.translate(logicW * 0.45, 168 - (1 - enter) * 24);
+        fxCtx.translate(logicW * 0.5, 168 - (1 - enter) * 24);
         fxCtx.rotate(-0.025);
         fxCtx.fillStyle = '#FFE135';
         fxCtx.strokeStyle = '#1A1A2E';
@@ -968,7 +1118,7 @@ export function createRenderer3D(glCanvas, fxCanvas) {
     shake = Math.max(0, shake - safeDt * 2.4);
     flashAlpha = Math.max(0, flashAlpha - safeDt * 1.9);
 
-    ensureCockpit(st.characterId, st.vehicleId);
+    ensureActor(st.characterId, st.vehicleId);
 
     const inFlight =
       st.state === STATES.FLIGHT ||
@@ -977,93 +1127,138 @@ export function createRenderer3D(glCanvas, fxCanvas) {
 
     updateSkyTheme(inFlight ? st.visualAltitude : 0, inFlight ? st.isLunar : false);
 
-    // Subtle ramp chevron scrolling during PEDAL so you feel crazy acceleration!
     if (st.state === STATES.PEDAL || st.state === STATES.RAMP_APPROACH) {
       rampTex.offset.y -= safeDt * (0.4 + st.speedRatio * 3.4);
     }
 
-    // Position camera & handlebar cockpit
+    // Animate actor wheels, pedaling legs, fluttering scarf, and rocket flames!
+    const { wheels, rider, flames } = actor.userData;
+    wheels.forEach((w) => {
+      w.rotation.x = -st.wheelAngle;
+    });
+    const legL = rider.getObjectByName('legL');
+    const legR = rider.getObjectByName('legR');
+    if (legL && legR) {
+      const freq = st.state === STATES.TITLE ? 4 : 6 + st.speedRatio * 18;
+      legL.rotation.x = Math.sin(time * freq) * 0.45;
+      legR.rotation.x = Math.sin(time * freq + Math.PI) * 0.45;
+    }
+    const scarf = rider.getObjectByName('scarf');
+    if (scarf) {
+      scarf.rotation.x = 0.08 + Math.sin(time * 24) * 0.14;
+      scarf.rotation.y = Math.sin(time * 18) * 0.16;
+    }
+    if (flames) {
+      const ignite =
+        st.rocketFxTimer > 0
+          ? 2.1
+          : st.state === STATES.PEDAL && st.speedRatio > 0.35
+            ? 0.9 + st.speedRatio * 0.6
+            : 0.45;
+      flames.scale.set(1, 1, ignite + Math.sin(time * 48) * 0.25);
+    }
+
     const shakeX = (Math.random() - 0.5) * shake;
     const shakeY = (Math.random() - 0.5) * shake;
 
+    let actorPos = new THREE.Vector3(0, rampYAt(18), -18);
+    let camTarget = new THREE.Vector3(0, actorPos.y + 1.8, actorPos.z - 6);
+
     if (st.state === STATES.TITLE) {
-      const d = 14;
-      camera.position.set(Math.sin(time * 0.7) * 0.25, rampYAt(d) + 3.2, -d);
-      camera.rotation.order = 'YXZ';
-      camera.rotation.set(rampSlopeAngle(d) + 0.16, Math.sin(time * 0.45) * 0.04, 0);
-      camera.fov = 70;
-      cockpit.position.set(0, 0.18 + Math.sin(time * 2.8) * 0.02, 0);
-      cockpit.rotation.set(0, 0, Math.sin(time * 1.4) * 0.025);
+      const d = 16;
+      const y = rampYAt(d);
+      const slope = rampSlopeAngle(d);
+      actor.position.set(0, y, -d);
+      actor.rotation.set(slope, 0, Math.sin(time * 1.5) * 0.03);
+      actorPos.copy(actor.position);
+
+      // Clean dramatic third-person hero angle directly behind & slightly right of the rider!
+      camera.position.set(Math.sin(time * 0.55) * 1.1, y + 4.4, -d + 9.2);
+      camTarget.set(0, y + 2.4, -d - 12);
+      camera.fov = 62;
+      shadowBlob.position.set(0, y + 0.08, -d);
+      shadowBlob.scale.setScalar(1.0);
     } else if (st.state === STATES.PEDAL) {
       const progress = Math.max(0, Math.min(0.68, (5.0 - st.pedalTimeLeft) / 5.0 * 0.68));
       const d = progress * RAMP_LENGTH;
-      const pumpDip = Math.sin(tapPump * Math.PI) * 0.28;
-      const pumpRoll = tapSide * Math.sin(tapPump * Math.PI) * 0.08;
-      camera.position.set(shakeX * 0.35, rampYAt(d) + 3.0 - pumpDip + shakeY * 0.25, -d);
-      camera.rotation.order = 'YXZ';
-      camera.rotation.set(rampSlopeAngle(d) + 0.08, 0, pumpRoll);
-      camera.fov = lerp(camera.fov, 68 + st.speedRatio * 30, safeDt * 6);
-      cockpit.position.set(0, -pumpDip * 0.14, -tapPump * 0.06);
-      cockpit.rotation.set(-tapPump * 0.08, 0, pumpRoll * 1.6);
+      const y = rampYAt(d);
+      const slope = rampSlopeAngle(d);
+      const pumpLean = tapSide * Math.sin(tapPump * Math.PI) * 0.14;
+      actor.position.set(0, y, -d);
+      actor.rotation.set(slope, 0, pumpLean);
+      actorPos.copy(actor.position);
+
+      // Dynamic behind-the-back chase camera!
+      camera.position.set(shakeX * 0.35 + pumpLean * 1.6, y + 4.1 + shakeY * 0.25, -d + 8.6 + st.speedRatio * 1.8);
+      camTarget.set(0, y + 2.3, -d - 14);
+      camera.fov = lerp(camera.fov, 64 + st.speedRatio * 22, safeDt * 6);
+      shadowBlob.position.set(0, y + 0.08, -d);
+      shadowBlob.scale.setScalar(1.0);
     } else if (st.state === STATES.RAMP_APPROACH || st.state === STATES.LAUNCH_FREEZE) {
       const d = lerp(0.68 * RAMP_LENGTH, RAMP_LENGTH - 1.5, st.rampProgress);
-      camera.position.set(shakeX * 0.4, rampYAt(d) + 3.1 + shakeY * 0.3, -d);
-      camera.rotation.order = 'YXZ';
-      camera.rotation.set(rampSlopeAngle(d) + 0.18, 0, 0);
-      camera.fov = lerp(camera.fov, 64, safeDt * 7);
-      cockpit.position.set(0, 0, 0);
-      cockpit.rotation.set(0, 0, 0);
+      const y = rampYAt(d);
+      const slope = rampSlopeAngle(d);
+      actor.position.set(0, y, -d);
+      actor.rotation.set(slope, 0, 0);
+      actorPos.copy(actor.position);
+
+      camera.position.set(shakeX * 0.3 + 2.2, y + 4.6 + shakeY * 0.3, -d + 9.8);
+      camTarget.set(0, y + 2.6, -d - 10);
+      camera.fov = lerp(camera.fov, 58, safeDt * 7);
+      shadowBlob.position.set(0, y + 0.08, -d);
+      shadowBlob.scale.setScalar(1.0);
     } else if (st.state === STATES.FLIGHT || st.state === STATES.BOUNCE_ROLL) {
-      const camZ = -RAMP_LENGTH - st.distance * SCALE_Z;
-      const camY = Math.max(2.9, Math.pow(Math.max(0, st.altitude), 0.92) * 1.15 + 3.1);
-      camera.position.set(shakeX * 0.65, camY + shakeY * 0.65, camZ);
-      camera.rotation.order = 'YXZ';
+      const az = -RAMP_LENGTH - st.distance * SCALE_Z;
+      const ay = Math.max(0.25, Math.pow(Math.max(0, st.altitude), 0.92) * 1.15);
+      actor.position.set(0, ay, az);
+      actorPos.copy(actor.position);
 
       if (st.isCrashed) {
-        // Hilarious 3D FPV tumble!
-        camera.rotation.set(st.pitch * 0.45, Math.sin(time * 7) * 0.25, st.pitch * 0.9);
+        actor.rotation.set(st.pitch * 1.2, Math.sin(time * 8) * 0.4, st.pitch * 0.9);
       } else {
-        const targetPitch =
+        const pitch =
           st.state === STATES.BOUNCE_ROLL
-            ? -0.14
-            : Math.max(-0.55, Math.min(0.62, Math.atan2(st.vy, Math.max(30, st.vx)) * 0.68));
-        camera.rotation.set(targetPitch, 0, Math.sin(time * 3.5) * 0.03);
+            ? Math.sin(time * 10) * 0.08
+            : Math.max(-0.55, Math.min(0.65, Math.atan2(st.vy, Math.max(25, st.vx)) * 0.72));
+        actor.rotation.set(pitch, 0, Math.sin(time * 3.5) * 0.05);
       }
-      const targetFov = st.rocketFxTimer > 0 ? 104 : Math.min(96, 68 + st.vx * 0.2);
+
+      const camDist = st.rocketFxTimer > 0 ? 11.8 : 9.4;
+      camera.position.set(shakeX * 0.55 + Math.sin(time * 1.2) * 0.8, ay + 4.2 + shakeY * 0.45, az + camDist);
+      camTarget.set(0, ay + 1.8, az - 10);
+      const targetFov = st.rocketFxTimer > 0 ? 86 : Math.min(82, 62 + st.vx * 0.16);
       camera.fov = lerp(camera.fov, targetFov, safeDt * 5);
-      cockpit.position.set(0, Math.sin(time * 12) * 0.025, 0);
-      cockpit.rotation.set(0, 0, st.isCrashed ? Math.sin(time * 10) * 0.4 : Math.sin(time * 4) * 0.04);
+
+      shadowBlob.position.set(0, 0.18, az);
+      const sScale = Math.max(0.35, 1.1 - st.altitude * 0.008);
+      shadowBlob.scale.setScalar(sScale);
     } else {
-      // RESULT: dramatic triumphant FPV shot looking forward across sky, moon, and handlebar mascot!
-      const camZ = -RAMP_LENGTH - Math.max(40, st.distance) * SCALE_Z;
-      camera.position.set(0, Math.max(12, Math.min(95, st.maxAltitude * 0.45 + 10)), camZ);
-      camera.rotation.order = 'YXZ';
-      camera.rotation.set(0.08, 0, -0.02);
-      camera.fov = 70;
-      cockpit.position.set(0, 0.08, 0);
-      cockpit.rotation.set(0, 0, 0);
+      // RESULT: triumphant rear-3/4 hero framing of the rider & vehicle for the Guinness poster!
+      const az = -RAMP_LENGTH - st.distance * SCALE_Z;
+      actor.position.set(0, st.isCrashed ? 0.5 : 0.2, az);
+      actor.rotation.set(st.isCrashed ? 1.1 : 0.12, 0.42, st.isCrashed ? 0.55 : 0);
+      actorPos.copy(actor.position);
+
+      camera.position.set(4.6, 4.4, az + 8.4);
+      camTarget.set(0, 1.8, az - 2.0);
+      camera.fov = 56;
+      shadowBlob.position.set(0, 0.15, az);
+      shadowBlob.scale.setScalar(1.2);
     }
 
-    // Keep the Moon hovering dramatically ahead of the camera
+    camera.lookAt(camTarget);
+    camera.updateProjectionMatrix();
+
     moonMesh.position.set(42, 165 + (st.isLunar ? -60 : 0), camera.position.z - 680);
     starField.position.z = camera.position.z + 200;
 
-    camera.updateProjectionMatrix();
-
-    // Animate 3D airliner & ISS subtly
     for (const item of landmarkGroups) {
-      if (item.lm.id === 'airliner') {
-        item.obj.position.x = Math.sin(time * 0.6) * 28;
-      } else if (item.lm.id === 'iss') {
-        item.obj.rotation.y = time * 0.35;
-      } else if (item.lm.id === 'goose') {
-        item.obj.position.y = Math.abs(Math.sin(time * 4.5)) * 0.9;
-      }
+      if (item.lm.id === 'airliner') item.obj.position.x = Math.sin(time * 0.6) * 28;
+      else if (item.lm.id === 'iss') item.obj.rotation.y = time * 0.35;
+      else if (item.lm.id === 'goose') item.obj.position.y = Math.abs(Math.sin(time * 4.5)) * 0.9;
     }
 
-    if (webglOk && renderer) {
-      renderer.render(scene, camera);
-    }
+    if (webglOk && renderer) renderer.render(scene, camera);
     drawOverlayFx(st, safeDt);
   }
 
