@@ -11,7 +11,7 @@ function ratingBadgeText(rating) {
   return '忘起跳 · 脸刹翻车';
 }
 
-export function generateResultPosterDataUrl(summary, { isNewRecord = false } = {}) {
+export function generateResultPosterDataUrl(summary, { isNewRecord = false, snapshotCanvas = null } = {}) {
   const W = 720;
   const H = 1280;
   const canvas = document.createElement('canvas');
@@ -56,10 +56,10 @@ export function generateResultPosterDataUrl(summary, { isNewRecord = false } = {
   ctx.fillStyle = '#FFFFFF';
   ctx.font = '900 32px system-ui, sans-serif';
   ctx.textAlign = 'center';
-  ctx.fillText('★ 抖音飞坡吉尼斯认证 ★', 0, 11);
+  ctx.fillText('★ 3D 第一视角飞坡认证 ★', 0, 11);
   ctx.restore();
 
-  // Comic Snapshot Box (live-rendered sky + landmark + hero sprite!)
+  // Snapshot Box (real live 3D WebGL FPV frame!)
   const boxX = 64;
   const boxY = 174;
   const boxW = W - 128;
@@ -69,39 +69,44 @@ export function generateResultPosterDataUrl(summary, { isNewRecord = false } = {
   ctx.roundRect(boxX, boxY, boxW, boxH, 24);
   ctx.clip();
 
-  const visAlt = summary.isLunar ? 2600 : Math.min(2400, summary.distance * 1.15);
-  drawSkyAndBackdrop(ctx, boxW, boxH, visAlt, summary.isLunar, summary.distance, 1.2);
-
-  // Ground strip inside snapshot
-  const gY = boxY + boxH - 86;
-  ctx.fillStyle = summary.isLunar ? '#CBD5E1' : '#52D669';
-  ctx.fillRect(boxX, gY, boxW, 90);
-  ctx.strokeStyle = POSTER_INK;
-  ctx.lineWidth = 6;
-  ctx.beginPath();
-  ctx.moveTo(boxX, gY);
-  ctx.lineTo(boxX + boxW, gY);
-  ctx.stroke();
-
-  // Furthest reached landmark
-  const lm = summary.landmark;
-  const lmX = boxX + boxW * 0.72;
-  const lmY = lm.aerial ? boxY + 145 : gY;
-  drawLandmark(ctx, lm.id, lmX, lmY, 1.35);
-
-  // Hero character + vehicle
-  drawVehicleAndRider(ctx, summary.characterId, summary.vehicleId, {
-    x: boxX + boxW * 0.34,
-    y: summary.isCrashed ? gY - 72 : boxY + boxH * 0.46,
-    scale: 1.35,
-    angle: summary.isCrashed ? 2.55 : -0.32,
-    energy: 0.9,
-    time: 1.5,
-    isCrashed: summary.isCrashed,
-    rocketFlame: summary.rocketFired,
-  });
+  if (snapshotCanvas && snapshotCanvas.width > 0 && snapshotCanvas.height > 0) {
+    // Center-crop 9:16 3D canvas nicely into boxW x boxH
+    const srcRatio = snapshotCanvas.width / snapshotCanvas.height;
+    const dstRatio = boxW / boxH;
+    let sw = snapshotCanvas.width;
+    let sh = snapshotCanvas.height;
+    let sx = 0;
+    let sy = 0;
+    if (srcRatio > dstRatio) {
+      sw = sh * dstRatio;
+      sx = (snapshotCanvas.width - sw) / 2;
+    } else {
+      sh = sw / dstRatio;
+      sy = (snapshotCanvas.height - sh) * 0.42;
+    }
+    ctx.drawImage(snapshotCanvas, sx, sy, sw, sh, boxX, boxY, boxW, boxH);
+  } else {
+    const visAlt = summary.isLunar ? 2600 : Math.min(2400, summary.distance * 1.15);
+    drawSkyAndBackdrop(ctx, boxW, boxH, visAlt, summary.isLunar, summary.distance, 1.2);
+    const gY = boxY + boxH - 86;
+    ctx.fillStyle = summary.isLunar ? '#CBD5E1' : '#52D669';
+    ctx.fillRect(boxX, gY, boxW, 90);
+    const lm = summary.landmark;
+    drawLandmark(ctx, lm.id, boxX + boxW * 0.72, lm.aerial ? boxY + 145 : gY, 1.35);
+    drawVehicleAndRider(ctx, summary.characterId, summary.vehicleId, {
+      x: boxX + boxW * 0.34,
+      y: summary.isCrashed ? gY - 72 : boxY + boxH * 0.46,
+      scale: 1.35,
+      angle: summary.isCrashed ? 2.55 : -0.32,
+      energy: 0.9,
+      time: 1.5,
+      isCrashed: summary.isCrashed,
+      rocketFlame: summary.rocketFired,
+    });
+  }
 
   // Landmark tag pill inside top-left of snapshot
+  const lm = summary.landmark;
   ctx.fillStyle = '#FFE135';
   ctx.strokeStyle = POSTER_INK;
   ctx.lineWidth = 4;

@@ -1,29 +1,12 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
+import esbuild from 'esbuild';
 
 const root = path.resolve(new URL('..', import.meta.url).pathname);
 const srcDir = path.join(root, 'src');
 const distDir = path.join(root, 'dist');
 fs.mkdirSync(distDir, { recursive: true });
-
-const moduleFiles = [
-  'sprites.js',
-  'config.js',
-  'storage.js',
-  'physics.js',
-  'audio.js',
-  'renderer.js',
-  'poster.js',
-  'app.js',
-];
-
-function stripModuleSyntax(code) {
-  return code
-    .replace(/^\s*import\s+[\s\S]*?from\s+['"][^'"]+['"];?\s*$/gm, '')
-    .replace(/^\s*export\s+(?=(?:const|let|var|function|class)\b)/gm, '')
-    .trim();
-}
 
 function crc32(buf) {
   let c = 0xffffffff;
@@ -41,12 +24,11 @@ function createSingleFileZip(fileName, contentBuf) {
   const compressed = zlib.deflateRawSync(contentBuf, { level: 9 });
   const crc = crc32(contentBuf);
 
-  // Local file header (30 bytes + name)
   const local = Buffer.alloc(30 + nameBuf.length);
   local.writeUInt32LE(0x04034b50, 0);
   local.writeUInt16LE(20, 4);
   local.writeUInt16LE(0, 6);
-  local.writeUInt16LE(8, 8); // deflate
+  local.writeUInt16LE(8, 8);
   local.writeUInt16LE(0, 10);
   local.writeUInt16LE(0, 12);
   local.writeUInt32LE(crc, 14);
@@ -56,7 +38,6 @@ function createSingleFileZip(fileName, contentBuf) {
   local.writeUInt16LE(0, 28);
   nameBuf.copy(local, 30);
 
-  // Central directory header (46 bytes + name)
   const central = Buffer.alloc(46 + nameBuf.length);
   central.writeUInt32LE(0x02014b50, 0);
   central.writeUInt16LE(20, 4);
@@ -77,7 +58,6 @@ function createSingleFileZip(fileName, contentBuf) {
   central.writeUInt32LE(0, 42);
   nameBuf.copy(central, 46);
 
-  // End of central directory (22 bytes)
   const centralOffset = local.length + compressed.length;
   const eocd = Buffer.alloc(22);
   eocd.writeUInt32LE(0x06054b50, 0);
@@ -92,16 +72,16 @@ function createSingleFileZip(fileName, contentBuf) {
   return Buffer.concat([local, compressed, central, eocd]);
 }
 
-const bundledJs = [
-  '(function () {',
-  "'use strict';",
-  ...moduleFiles.map((fname) => {
-    const raw = fs.readFileSync(path.join(srcDir, fname), 'utf8');
-    return `\n// === ${fname} ===\n${stripModuleSyntax(raw)}`;
-  }),
-  '})();',
-].join('\n');
+const buildResult = await esbuild.build({
+  entryPoints: [path.join(srcDir, 'app.js')],
+  bundle: true,
+  minify: true,
+  format: 'iife',
+  target: ['es2020'],
+  write: false,
+});
 
+const bundledJs = buildResult.outputFiles[0].text;
 const css = fs.readFileSync(path.join(srcDir, 'styles.css'), 'utf8');
 const template = fs.readFileSync(path.join(srcDir, 'template.html'), 'utf8');
 
@@ -117,6 +97,6 @@ const outZipPath = path.join(distDir, 'feiyue-daqiceng-douyin.zip');
 const zipBuf = createSingleFileZip('index.html', htmlBuf);
 fs.writeFileSync(outZipPath, zipBuf);
 
-const htmlKb = (htmlBuf.length / 1024).toFixed(1);
-const zipKb = (zipBuf.length / 1024).toFixed(1);
-console.log(`Built dist/index.html (${htmlKb} KB) and dist/feiyue-daqiceng-douyin.zip (${zipKb} KB)`);
+console.log(
+  `Built 3D dist/index.html (${(htmlBuf.length / 1024).toFixed(1)} KB) and dist/feiyue-daqiceng-douyin.zip (${(zipBuf.length / 1024).toFixed(1)} KB)`
+);

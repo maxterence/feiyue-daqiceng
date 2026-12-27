@@ -55,6 +55,15 @@ body {
   touch-action: none;
 }
 
+#fxCanvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  display: block;
+}
+
 .layer {
   position: absolute;
   inset: 0;
@@ -68,10 +77,10 @@ body {
 .safe-box {
   position: absolute;
   inset: 0;
-  padding: max(60px, env(safe-area-inset-top, 0px))
-    68px
-    max(132px, env(safe-area-inset-bottom, 0px))
-    14px;
+  padding: max(54px, env(safe-area-inset-top, 0px))
+    18px
+    max(42px, env(safe-area-inset-bottom, 0px))
+    18px;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
@@ -280,7 +289,6 @@ body {
   display: flex;
   flex-direction: column;
   gap: 8px;
-  padding-right: 54px;
 }
 
 .hud-metrics {
@@ -339,7 +347,6 @@ body {
 
 .play-tap-dock {
   width: 100%;
-  padding-right: 54px;
 }
 
 .tap-btn {
