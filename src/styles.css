@@ -61,7 +61,7 @@ body {
   pointer-events: none;
 }
 
-.layer.hidden {
+.hidden {
   display: none !important;
 }
 

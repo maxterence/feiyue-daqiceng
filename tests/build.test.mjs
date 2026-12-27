@@ -15,6 +15,7 @@ test('dist/index.html is a valid self-contained zero-external-URL single-file HT
   const html = fs.readFileSync(htmlPath, 'utf8');
   assert.ok(html.includes('飞跃大气层'), 'Must include game title 飞跃大气层');
   assert.ok(html.includes('data:image/png;base64,'), 'Must embed transparent PNG sprites');
+  assert.ok(/(?:^|\s)\.hidden\s*\{\s*display:\s*none/m.test(html), 'Must define global .hidden display:none rule for modals & HUD');
   assert.equal(/image\/webp|\.webp/i.test(html), false, 'Must NOT contain any WebP assets');
   assert.equal(
     /<(?:script|link|img)[^>]+(?:src|href)\s*=\s*["']https?:\/\//i.test(html),
