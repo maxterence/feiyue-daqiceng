@@ -1,7 +1,7 @@
 import { GAME_TITLE, getCharacterById, getVehicleById } from './config.js';
 import { drawSkyAndBackdrop, drawLandmark, drawVehicleAndRider } from './renderer.js';
 
-const INK = '#1A1A2E';
+const POSTER_INK = '#1A1A2E';
 
 function ratingBadgeText(rating) {
   if (rating === 'PERFECT') return '完美起跳 PERFECT';
@@ -35,7 +35,7 @@ export function generateResultPosterDataUrl(summary, { isNewRecord = false } = {
 
   // Outer comic card frame
   ctx.fillStyle = '#FFFFFF';
-  ctx.strokeStyle = INK;
+  ctx.strokeStyle = POSTER_INK;
   ctx.lineWidth = 10;
   ctx.beginPath();
   ctx.roundRect(32, 36, W - 64, H - 72, 34);
@@ -47,7 +47,7 @@ export function generateResultPosterDataUrl(summary, { isNewRecord = false } = {
   ctx.translate(W / 2, 108);
   ctx.rotate(-0.025);
   ctx.fillStyle = '#FF3D5A';
-  ctx.strokeStyle = INK;
+  ctx.strokeStyle = POSTER_INK;
   ctx.lineWidth = 6;
   ctx.beginPath();
   ctx.roundRect(-270, -34, 540, 68, 22);
@@ -76,7 +76,7 @@ export function generateResultPosterDataUrl(summary, { isNewRecord = false } = {
   const gY = boxY + boxH - 86;
   ctx.fillStyle = summary.isLunar ? '#CBD5E1' : '#52D669';
   ctx.fillRect(boxX, gY, boxW, 90);
-  ctx.strokeStyle = INK;
+  ctx.strokeStyle = POSTER_INK;
   ctx.lineWidth = 6;
   ctx.beginPath();
   ctx.moveTo(boxX, gY);
@@ -103,20 +103,20 @@ export function generateResultPosterDataUrl(summary, { isNewRecord = false } = {
 
   // Landmark tag pill inside top-left of snapshot
   ctx.fillStyle = '#FFE135';
-  ctx.strokeStyle = INK;
+  ctx.strokeStyle = POSTER_INK;
   ctx.lineWidth = 4;
   ctx.beginPath();
   ctx.roundRect(boxX + 18, boxY + 18, 250, 44, 14);
   ctx.fill();
   ctx.stroke();
-  ctx.fillStyle = INK;
+  ctx.fillStyle = POSTER_INK;
   ctx.font = '900 20px system-ui, sans-serif';
   ctx.textAlign = 'left';
   ctx.fillText(`打卡：${lm.name}`, boxX + 34, boxY + 47);
   ctx.restore();
 
   // Stroke around snapshot box
-  ctx.strokeStyle = INK;
+  ctx.strokeStyle = POSTER_INK;
   ctx.lineWidth = 7;
   ctx.beginPath();
   ctx.roundRect(boxX, boxY, boxW, boxH, 24);
@@ -127,7 +127,7 @@ export function generateResultPosterDataUrl(summary, { isNewRecord = false } = {
   ctx.textAlign = 'center';
   ctx.font = '900 108px system-ui, sans-serif';
   ctx.lineWidth = 14;
-  ctx.strokeStyle = INK;
+  ctx.strokeStyle = POSTER_INK;
   const distText = `${summary.distance.toFixed(1)} 米`;
   ctx.strokeText(distText, W / 2, 742);
   ctx.fillStyle = '#FF3D5A';
@@ -179,7 +179,7 @@ export function generateResultPosterDataUrl(summary, { isNewRecord = false } = {
     const cx = 64 + col * 304;
     const cy = 898 + row * 108;
     ctx.fillStyle = '#F8FAFC';
-    ctx.strokeStyle = INK;
+    ctx.strokeStyle = POSTER_INK;
     ctx.lineWidth = 5;
     ctx.beginPath();
     ctx.roundRect(cx, cy, 288, 90, 18);
@@ -189,20 +189,20 @@ export function generateResultPosterDataUrl(summary, { isNewRecord = false } = {
     ctx.font = '700 20px system-ui, sans-serif';
     ctx.textAlign = 'left';
     ctx.fillText(label, cx + 20, cy + 34);
-    ctx.fillStyle = INK;
+    ctx.fillStyle = POSTER_INK;
     ctx.font = '900 24px system-ui, sans-serif';
     ctx.fillText(val, cx + 20, cy + 70);
   });
 
   // Bottom Viral Share Callout
   ctx.fillStyle = '#FFE135';
-  ctx.strokeStyle = INK;
+  ctx.strokeStyle = POSTER_INK;
   ctx.lineWidth = 5;
   ctx.beginPath();
   ctx.roundRect(64, 1126, W - 128, 84, 20);
   ctx.fill();
   ctx.stroke();
-  ctx.fillStyle = INK;
+  ctx.fillStyle = POSTER_INK;
   ctx.font = '900 28px system-ui, sans-serif';
   ctx.textAlign = 'center';
   ctx.fillText(`《${GAME_TITLE}》 · 抖音小站热玩`, W / 2, 1164);

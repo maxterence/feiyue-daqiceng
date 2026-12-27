@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+  <title>飞跃大气层 · 抖音飞坡单车挑战</title>
+  <style>/*__INLINE_CSS__*/</style>
+</head>
+<body>
+  <div class="app-root">
+    <div class="stage-wrap" id="stageWrap" role="application" aria-label="飞跃大气层">
+      <canvas id="gameCanvas"></canvas>
+
+      <!-- TITLE LAYER (Single-tap entry compatible with Douyin feed!) -->
+      <div id="titleLayer" class="layer">
+        <div class="safe-box">
+          <div class="title-header pointer-auto">
+            <div class="top-row" style="width:100%">
+              <div class="comic-pill" id="titleBestPill">🏆 最高 0.0m</div>
+              <div class="comic-badge">飞坡吉尼斯</div>
+              <button type="button" id="titleMuteBtn" class="comic-pill icon-btn" aria-label="切换音效">🔊</button>
+            </div>
+            <h1 class="comic-title">飞跃大气层</h1>
+            <div class="comic-pill">5秒狂蹬 · 坡顶一拍 · 看能飞几千米</div>
+          </div>
+
+          <div style="flex:1"></div>
+
+          <div class="title-actions pointer-auto">
+            <button type="button" id="startBtn" class="comic-cta">🔥 点一下，冲坡狂蹬！</button>
+            <button type="button" id="titleGarageBtn" class="comic-btn-sub garage-trigger">
+              <span id="titleLoadoutLabel" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">🟡 正宗奶蛙 · 共享小黄车</span>
+              <span class="garage-tag">换人/换车 ▸</span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- GAMEPLAY HUD LAYER -->
+      <div id="playLayer" class="layer hidden">
+        <div class="safe-box-play">
+          <div class="hud-top-play">
+            <div class="hud-metrics">
+              <div id="playTimerEl" class="timer-big">5.0s</div>
+              <div class="comic-pill" id="playTapPill">👆 0 次</div>
+              <button type="button" id="playMuteBtn" class="comic-pill icon-btn pointer-auto" aria-label="切换音效">🔊</button>
+            </div>
+            <div class="speed-track" id="speedTrackEl">
+              <div class="speed-fill" id="speedFillEl"></div>
+            </div>
+            <div class="flight-dist-wrap hidden" id="flightDistWrap">
+              <div class="flight-dist-val" id="flightDistVal">0.0 米</div>
+              <div class="comic-pill" id="flightAltBadge">地标冲刺中...</div>
+            </div>
+          </div>
+
+          <div style="flex:1"></div>
+
+          <div class="play-tap-dock pointer-auto" id="playTapDock">
+            <button type="button" id="playTapBtn" class="tap-btn">🔥 疯狂狂点猛蹬！！</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- RESULT GUINNESS CARD LAYER -->
+      <div id="resultLayer" class="layer hidden">
+        <div class="safe-box-result">
+          <div class="result-card">
+            <div class="result-header">
+              <span class="result-banner">★ 抖音飞坡吉尼斯认证 ★</span>
+              <span id="resNewRec" class="new-rec-stamp hidden">新纪录!</span>
+            </div>
+
+            <div class="result-dist-row">
+              <div id="resDist" class="result-dist-num">0.0 米</div>
+            </div>
+
+            <div id="resTitle" class="result-title-plaque">「村口大鹅看了都直呼内行」</div>
+
+            <div class="result-tags">
+              <div class="stat-chip">车手 × 座驾<strong id="resLoadout">正宗奶蛙 · 小黄车</strong></div>
+              <div class="stat-chip">起跳判定<strong id="resRating">完美起跳</strong></div>
+              <div class="stat-chip">5 秒手速<strong id="resTaps">0 次</strong></div>
+              <div class="stat-chip">全网排名<strong id="resPct">超越 50.0% 腿王</strong></div>
+            </div>
+
+            <div id="resUnlockBox" class="unlock-box"></div>
+
+            <button type="button" id="retryBtn" class="comic-cta">🔥 再来一把！</button>
+            <div class="result-btn-row">
+              <button type="button" id="resGarageBtn" class="comic-btn-sub">🚲 换人/换车</button>
+              <button type="button" id="savePosterBtn" class="comic-btn-sub comic-btn-accent">📸 保存战绩图</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- GARAGE DRAWER MODAL (Characters + 5 Vehicles) -->
+      <div id="garageModal" class="modal-backdrop hidden">
+        <div class="modal-sheet">
+          <div class="sheet-header">
+            <h2 class="sheet-title">车库 · 选车手 &amp; 换座驾</h2>
+            <button type="button" id="closeGarageBtn" class="comic-btn-sub" style="min-height:36px;padding:4px 12px;">完成 ✕</button>
+          </div>
+
+          <div>
+            <div class="section-label">选择车手（可随时免费切换）</div>
+            <div id="charGrid" class="char-grid"></div>
+          </div>
+
+          <div>
+            <div class="section-label">选择座驾（成绩或局数双通道解锁，带趣味特性）</div>
+            <div id="vehicleList" class="vehicle-list"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- POSTER PREVIEW MODAL (Douyin WebView long-press friendly!) -->
+      <div id="posterModal" class="modal-backdrop poster-modal hidden">
+        <div class="poster-sheet">
+          <div class="sheet-header" style="width:100%">
+            <h2 class="sheet-title">吉尼斯战绩海报</h2>
+            <button type="button" id="closePosterBtn" class="comic-btn-sub" style="min-height:36px;padding:4px 12px;">关闭 ✕</button>
+          </div>
+          <img id="posterImg" class="poster-img" alt="飞跃大气层战绩海报" />
+          <div class="poster-tip">👆 长按上方图片保存到相册，直接发抖音评论区斗图！</div>
+          <a id="posterDownloadLink" download="飞跃大气层-战绩海报.png" class="comic-cta" style="text-decoration:none;font-size:15px;min-height:46px;">
+            ⬇️ 下载高清 PNG 海报
+          </a>
+        </div>
+      </div>
+    </div>
+  </div>
+  <script>/*__INLINE_JS__*/</script>
+</body>
+</html>
