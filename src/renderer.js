@@ -571,6 +571,16 @@ export function createRenderer(canvas) {
   let banner = null;
   let shake = 0;
 
+  // Continuous camera & ramp-transition anchors (zero frame snaps!)
+  let lastPedalRx = 160;
+  let lastPedalAngle = -0.05;
+  let lastApproachScroll = 0;
+  let takeoffRampOffset = 185 - 360;
+  let takeoffRiderX = 185;
+  let takeoffRiderY = 254;
+  let takeoffAngle = -0.78;
+  let takeoffScroll = 0;
+
   function resize() {
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
     canvas.width = LOGICAL_WIDTH * dpr;
@@ -585,6 +595,14 @@ export function createRenderer(canvas) {
     trail = [];
     banner = null;
     shake = 0;
+    lastPedalRx = 160;
+    lastPedalAngle = -0.05;
+    lastApproachScroll = 0;
+    takeoffRampOffset = 185 - 360;
+    takeoffRiderX = 185;
+    takeoffRiderY = 254;
+    takeoffAngle = -0.78;
+    takeoffScroll = 0;
   }
 
   function spawnTapFx(x, y, text) {
@@ -801,8 +819,11 @@ export function createRenderer(canvas) {
     let worldScroll = 0;
     if (isPedal) {
       worldScroll = st.wheelAngle * 34;
-    } else if (isApproach) {
+    } else if (st.state === STATES.RAMP_APPROACH) {
       worldScroll = st.wheelAngle * 34 + st.rampProgress * 360;
+      lastApproachScroll = worldScroll;
+    } else if (st.state === STATES.LAUNCH_FREEZE) {
+      worldScroll = takeoffScroll;
     }
 
     drawParallaxWorldLayers(ctx, LOGICAL_WIDTH, groundY, worldScroll, 0, false);
@@ -814,7 +835,7 @@ export function createRenderer(canvas) {
     let angle = 0;
 
     if (isTitle) {
-      // Static hero composition: ramp firmly anchored on the right, bike ready at its base
+      // Static hero composition: ramp firmly anchored on the right, bike ready on the slope
       rampOffsetX = 12;
       const pt = evalRampLocal(0.46);
       rx = rampOffsetX + pt.x;
@@ -828,8 +849,10 @@ export function createRenderer(canvas) {
       rx = 118 + surge * 58;
       ry = groundY - 62;
       angle = -0.02 - surge * 0.08;
+      lastPedalRx = rx;
+      lastPedalAngle = angle;
 
-      // Countdown signpost rushes past every ~200px during pedal phase
+      // Countdown signpost rushes past during pedal phase
       const signSpan = 280;
       const sOff = ((worldScroll % signSpan) + signSpan) % signSpan;
       for (let x = -sOff + signSpan; x < LOGICAL_WIDTH + 60; x += signSpan) {
@@ -849,22 +872,34 @@ export function createRenderer(canvas) {
         ctx.restore();
       }
 
-      // Ramp physically rushes in from the right during the final 1.0s of PEDAL!
+      // Ramp physically rushes in from the right during final 1.1s, arriving EXACTLY at rx!
       const left = Math.max(0, st.pedalTimeLeft ?? 5);
-      if (left <= 1.05) {
-        const enterT = 1 - left / 1.05;
-        rampOffsetX = lerp(LOGICAL_WIDTH + 30, rx + 26, enterT * enterT);
+      if (left <= 1.1) {
+        const enterT = 1 - left / 1.1;
+        rampOffsetX = lerp(LOGICAL_WIDTH + 40, rx, enterT * enterT);
       } else {
         rampOffsetX = LOGICAL_WIDTH + 200;
       }
-    } else if (isApproach) {
-      // Ramp scrolls past at true world speed while bike climbs exact Bezier surface!
+    } else if (st.state === STATES.RAMP_APPROACH) {
+      // Ramp scrolls seamlessly from lastPedalRx to (185 - 360) so bike matches FLIGHT x=185 exactly!
       const p = Math.max(0, Math.min(1, st.rampProgress));
-      rampOffsetX = lerp(196, -152, p);
+      rampOffsetX = lerp(lastPedalRx, 185 - 360, p);
       const pt = evalRampLocal(p);
       rx = rampOffsetX + pt.x;
-      ry = pt.y - 58;
-      angle = pt.angle;
+      const blendIn = Math.min(1, p / 0.14);
+      ry = lerp(groundY - 62, pt.y - 58, blendIn);
+      angle = lerp(lastPedalAngle, pt.angle, blendIn);
+      takeoffRampOffset = rampOffsetX;
+      takeoffRiderX = rx;
+      takeoffRiderY = ry;
+      takeoffAngle = angle;
+      takeoffScroll = lastApproachScroll;
+    } else if (st.state === STATES.LAUNCH_FREEZE) {
+      // Hold exact frame where player launched for crisp hit-stop feel!
+      rampOffsetX = takeoffRampOffset;
+      rx = takeoffRiderX;
+      ry = takeoffRiderY;
+      angle = takeoffAngle;
     }
 
     if (rampOffsetX < LOGICAL_WIDTH + 60) {
@@ -985,14 +1020,30 @@ export function createRenderer(canvas) {
   }
 
   function drawFlightWorld(st) {
-    const groundY = 640;
-    const riderX = 185;
-    const altDisplay = Math.min(350, Math.pow(Math.max(0, st.altitude), 0.78) * 3.5);
-    const riderY = groundY - 62 - altDisplay;
     const pxPerMeter = 2.6;
+    const camBlend = Math.min(1, st.distance / 150);
+    const groundY = lerp(512, 640, camBlend);
+    const riderX = lerp(takeoffRiderX, 185, Math.min(1, st.distance / 28));
+    const worldScroll = takeoffScroll + st.distance * pxPerMeter;
+
+    // Continuous vertical height from exact launch lip elevation down to touchdown (0px snap!)
+    const baseLaunchAlt = 8;
+    const launchHeightAboveGround = Math.max(62, 512 - takeoffRiderY);
+    let heightAboveGround;
+    if (st.altitude >= baseLaunchAlt) {
+      heightAboveGround = Math.min(
+        groundY - 96,
+        launchHeightAboveGround + Math.pow(st.altitude - baseLaunchAlt, 0.78) * 3.5
+      );
+    } else {
+      const groundFrac = Math.max(0, st.altitude / baseLaunchAlt);
+      heightAboveGround = lerp(62, launchHeightAboveGround, groundFrac);
+    }
+    const riderY = Math.max(96, groundY - heightAboveGround);
+    const altDisplay = Math.max(0, heightAboveGround - 62);
 
     // Cinematic parallax mountains, city skyline & trees behind the ground!
-    drawParallaxWorldLayers(ctx, LOGICAL_WIDTH, groundY, st.distance * pxPerMeter, st.visualAltitude, st.isLunar);
+    drawParallaxWorldLayers(ctx, LOGICAL_WIDTH, groundY, worldScroll, st.visualAltitude, st.isLunar);
 
     // Solid Ground Band (Earth grass -> Moon crater surface at >= 3000m)
     ctx.save();
@@ -1005,15 +1056,17 @@ export function createRenderer(canvas) {
     ctx.lineTo(LOGICAL_WIDTH, groundY);
     ctx.stroke();
 
-    // Asphalt racing lane top edge
+    // Asphalt racing lane top edge (matches PEDAL runway stripe styling!)
     if (!st.isLunar) {
       ctx.fillStyle = '#334155';
-      ctx.fillRect(0, groundY + 2, LOGICAL_WIDTH, 16);
-      const stripeW = 48;
-      const off = ((st.distance * pxPerMeter) % (stripeW * 2) + stripeW * 2) % (stripeW * 2);
+      ctx.fillRect(0, groundY + 2, LOGICAL_WIDTH, 24);
+      const dashW = 38;
+      const gap = 34;
+      const span = dashW + gap;
+      const off = ((worldScroll % span) + span) % span;
       ctx.fillStyle = '#FFE135';
-      for (let sx = -off; sx < LOGICAL_WIDTH + stripeW; sx += stripeW * 2) {
-        ctx.fillRect(sx, groundY + 8, stripeW, 4);
+      for (let sx = -off - span; sx < LOGICAL_WIDTH + span; sx += span) {
+        ctx.fillRect(sx, groundY + 12, dashW, 5);
       }
     }
 
@@ -1030,17 +1083,17 @@ export function createRenderer(canvas) {
         ctx.fill();
       } else {
         ctx.fillStyle = '#16A34A';
-        ctx.fillRect(sx - 2, groundY + 18, 4, 16);
+        ctx.fillRect(sx - 2, groundY + 26, 4, 16);
       }
       ctx.fillStyle = INK;
       ctx.font = '900 12px system-ui, sans-serif';
       ctx.textAlign = 'center';
-      ctx.fillText(`${m}m`, sx, groundY + 48);
+      ctx.fillText(`${m}m`, sx, groundY + 56);
     }
 
-    // Mega-ramp scrolls away behind the airborne bike instead of vanishing abruptly!
-    if (!st.isLunar && st.distance < 220) {
-      const rampOff = riderX - 360 - st.distance * pxPerMeter;
+    // Mega-ramp continues scrolling seamlessly off-screen from its exact launch offset!
+    if (!st.isLunar && st.distance < 240) {
+      const rampOff = takeoffRampOffset - st.distance * pxPerMeter;
       if (rampOff + 400 > -40) {
         drawMegaRamp(rampOff, groundY, false, true);
       }
