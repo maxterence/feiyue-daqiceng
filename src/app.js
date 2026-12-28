@@ -85,6 +85,20 @@ function boot() {
       } else if (ev.type === 'rocket_boost') {
         audio.playRocketBoost();
         renderer.spawnBurstFx(175, 320, '#00F5FF', 28, '🚀 煤气罐二段点火!!');
+      } else if (ev.type === 'air_boost') {
+        audio.playRocketBoost();
+        const boostWords = ['噗——!! 续一口!', '氮气屁起飞!!', '再蹬一脚!!', '还能再飞!!'];
+        const bw = boostWords[Math.floor(Math.random() * boostWords.length)];
+        renderer.spawnBurstFx(185, 340, '#FFE135', 18, bw);
+      } else if (ev.type === 'pickup') {
+        audio.playLandmark(ev.kind === 'ufo');
+        if (ev.kind === 'boba') {
+          renderer.spawnBurstFx(185, 310, '#FDE68A', 22, '🧋 续命奶茶 +1次氮气!');
+        } else if (ev.kind === 'goose') {
+          renderer.spawnBurstFx(185, 310, '#FFFFFF', 24, '🦢 被大鹅一脚踹飞↑');
+        } else if (ev.kind === 'ufo') {
+          renderer.spawnBurstFx(185, 310, '#00F5FF', 28, '🛸 UFO强行打包带走!!');
+        }
       } else if (ev.type === 'bounce') {
         audio.playBounce(ev.intensity);
         renderer.triggerBounceSquash();
@@ -242,9 +256,12 @@ function boot() {
     });
   }
 
+  let crossedBestThisRun = false;
+
   function beginRun() {
     audio.unlock();
     audio.stopContinuous();
+    crossedBestThisRun = false;
     garageModal.classList.add('hidden');
     posterModal.classList.add('hidden');
     renderer.clearFx();
@@ -379,7 +396,6 @@ function boot() {
       playTimerEl.textContent = st.isLunar ? '🌙 月球' : '🚀 飞行';
       playTimerEl.classList.remove('urgent');
       speedTrackEl.classList.add('hidden');
-      playTapDock.classList.add('hidden');
       flightDistWrap.classList.remove('hidden');
       flightDistVal.textContent = `${st.distance.toFixed(1)} 米`;
       flightAltBadge.textContent = st.isLunar
@@ -387,12 +403,31 @@ function boot() {
         : st.altitude > 10
           ? `海拔 ${Math.round(st.visualAltitude)}m`
           : '落地翻滚滑行中...';
+
+      if (st.state === STATES.FLIGHT && st.airBoosts > 0) {
+        playTapDock.classList.remove('hidden');
+        playTapBtn.className = 'tap-btn jump-ready';
+        playTapBtn.textContent = `💨 空中氮气蹬! (剩 ${st.airBoosts} 次)`;
+      } else {
+        playTapDock.classList.add('hidden');
+      }
+
+      if (
+        !crossedBestThisRun &&
+        save.bestDistance > 0 &&
+        st.distance >= save.bestDistance
+      ) {
+        crossedBestThisRun = true;
+        audio.playUnlock();
+        renderer.spawnBurstFx(185, 260, '#FFE135', 30, '🎉 破个人纪录啦!!');
+      }
+
       audio.updateWind(Math.min(1.2, st.vx / 120), st.state === STATES.FLIGHT);
     } else {
       audio.updateWind(0, false);
     }
 
-    renderer.render(st, Math.min(rawDt, 0.05));
+    renderer.render(st, Math.min(rawDt, 0.05), save.bestDistance);
     requestAnimationFrame(frame);
   }
 

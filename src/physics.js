@@ -63,6 +63,29 @@ export function createGameEngine({ onEvent } = {}) {
   let resultSummary = null;
   let wheelAngle = 0;
   let runTime = 0;
+  let airBoosts = 3;
+  let skyEvents = [];
+  let nextSkyDist = 140;
+
+  function buildSkyEvents() {
+    const list = [];
+    let d = 160;
+    const kinds = ['boba', 'goose', 'boba', 'ufo', 'goose', 'boba'];
+    for (let i = 0; i < 24; i++) {
+      const kind = i < 2 ? kinds[i] : kinds[(i + Math.floor(Math.random() * 2)) % kinds.length];
+      // Deterministic-feeling heights along typical flight arcs
+      const alt = kind === 'ufo' ? 95 + (i % 3) * 32 : kind === 'goose' ? 28 + (i % 4) * 26 : 42 + (i % 3) * 28;
+      list.push({
+        id: `sky_${i}`,
+        kind,
+        distance: d,
+        altitude: alt,
+        collected: false,
+      });
+      d += 155 + (i % 3) * 45;
+    }
+    return list;
+  }
 
   function getVehicle() {
     return getVehicleById(vehicleId);
@@ -103,6 +126,9 @@ export function createGameEngine({ onEvent } = {}) {
     lastCountdownSecond = Math.ceil(TIMING.pedalDuration);
     resultSummary = null;
     runTime = 0;
+    airBoosts = 3;
+    skyEvents = buildSkyEvents();
+    nextSkyDist = 160;
   }
 
   function selectVehicle(id) {
@@ -216,6 +242,26 @@ export function createGameEngine({ onEvent } = {}) {
         rating = 'LATE';
       }
       lockLaunch(rating);
+      return true;
+    }
+
+    if (state === STATES.FLIGHT) {
+      if (airBoosts <= 0) return false;
+      airBoosts -= 1;
+      vy = Math.max(vy + 46, 52);
+      vx += 24;
+      rocketFxTimer = Math.max(rocketFxTimer, 0.38);
+      if (isCrashed) {
+        isCrashed = false;
+        spinRate = 0;
+      }
+      emit({
+        type: 'air_boost',
+        remaining: airBoosts,
+        distance,
+        altitude,
+        characterId,
+      });
       return true;
     }
 
@@ -361,6 +407,32 @@ export function createGameEngine({ onEvent } = {}) {
 
       checkLandmarks(altitude > 18);
 
+      // Interactive sky encounters: Boba tea, Angry Goose, Lost UFO!
+      for (const se of skyEvents) {
+        if (se.collected) continue;
+        const dd = Math.abs(distance - se.distance);
+        const da = Math.abs(altitude - se.altitude);
+        if (dd < 20 && da < 20) {
+          se.collected = true;
+          if (se.kind === 'boba') {
+            vx += 18;
+            vy = Math.max(vy + 22, 36);
+            airBoosts = Math.min(5, airBoosts + 1);
+            rocketFxTimer = Math.max(rocketFxTimer, 0.35);
+          } else if (se.kind === 'goose') {
+            vx += 8;
+            vy = Math.max(vy + 32, 42);
+            isCrashed = false;
+            spinRate = 0;
+          } else if (se.kind === 'ufo') {
+            vx += 52;
+            vy = Math.max(vy + 46, 58);
+            rocketFxTimer = Math.max(rocketFxTimer, 0.85);
+          }
+          emit({ type: 'pickup', kind: se.kind, distance, altitude });
+        }
+      }
+
       if (altitude <= 0) {
         altitude = 0;
         landingDistance = distance;
@@ -472,6 +544,8 @@ export function createGameEngine({ onEvent } = {}) {
       rocketFxTimer,
       riderRagdoll: riderRagdoll ? { ...riderRagdoll } : null,
       triggeredLandmarks: [...triggeredLandmarks],
+      airBoosts,
+      skyEvents: skyEvents.filter((se) => !se.collected && se.distance >= distance - 60 && se.distance <= distance + 280),
       resultSummary,
       runTime,
     };

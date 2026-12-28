@@ -585,6 +585,7 @@ export function createRenderer(canvas) {
   let viewOffX = 0;
   let viewOffY = 0;
   let viewDpr = 1;
+  let currentBestDist = 0;
 
   function resize() {
     const rect = canvas.getBoundingClientRect();
@@ -1140,6 +1141,47 @@ export function createRenderer(canvas) {
         drawLandmark(ctx, lm.id, sx, groundY, 0.95);
       }
     }
+
+    // Glowing personal-best vertical line!
+    if (currentBestDist > 0) {
+      const bx = riderX + (currentBestDist - st.distance) * pxPerMeter;
+      if (bx > -80 && bx < LOGICAL_WIDTH + 80) {
+        ctx.save();
+        ctx.strokeStyle = '#FFE135';
+        ctx.lineWidth = 4;
+        ctx.setLineDash([12, 8]);
+        ctx.beginPath();
+        ctx.moveTo(bx, 64);
+        ctx.lineTo(bx, groundY);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.fillStyle = '#FFE135';
+        ctx.strokeStyle = INK;
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.roundRect(bx - 52, 92, 104, 26, 8);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = INK;
+        ctx.font = '900 12px system-ui, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText(`🏁 纪录 ${Math.round(currentBestDist)}m`, bx, 109);
+        ctx.restore();
+      }
+    }
+
+    // Interactive flying sky encounters (Boba tea / Angry Goose / Lost UFO)!
+    if (Array.isArray(st.skyEvents) && st.state === STATES.FLIGHT) {
+      for (const se of st.skyEvents) {
+        const ex = riderX + (se.distance - st.distance) * pxPerMeter;
+        if (ex < -80 || ex > LOGICAL_WIDTH + 100) continue;
+        const eAlt = se.altitude >= 8
+          ? Math.min(groundY - 108, Math.max(62, 512 - takeoffRiderY) + Math.pow(se.altitude - 8, 0.78) * 3.5)
+          : lerp(62, Math.max(62, 512 - takeoffRiderY), Math.max(0, se.altitude / 8));
+        const ey = Math.max(104, groundY - eAlt) + Math.sin(time * 5 + se.distance) * 8;
+        drawSkyEvent(ctx, se.kind, ex, ey, time);
+      }
+    }
     ctx.restore();
 
     // Dynamic ground contact shadow shrinking as you climb skyward!
@@ -1232,6 +1274,119 @@ export function createRenderer(canvas) {
     if (bubbleText && st.state !== STATES.RESULT) {
       drawThoughtBubble(ctx, Math.min(LOGICAL_WIDTH - 102, Math.max(96, riderX + 38)), Math.max(122, riderY - 78), bubbleText);
     }
+  }
+
+  function drawSkyEvent(ctx, kind, x, y, t) {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.lineJoin = 'round';
+    ctx.lineCap = 'round';
+
+    // Glowing target ring so player can instantly spot interactive pickups!
+    const pulse = 1 + Math.sin(t * 8) * 0.1;
+    ctx.save();
+    ctx.globalAlpha = 0.28;
+    ctx.fillStyle = kind === 'ufo' ? '#00F5FF' : kind === 'goose' ? '#FF3D5A' : '#FFE135';
+    ctx.beginPath();
+    ctx.arc(0, 0, 30 * pulse, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 3;
+
+    if (kind === 'boba') {
+      // Milk tea cup with straw & pearls!
+      ctx.fillStyle = '#FDE68A';
+      ctx.beginPath();
+      ctx.moveTo(-14, -14);
+      ctx.lineTo(14, -14);
+      ctx.lineTo(10, 18);
+      ctx.lineTo(-10, 18);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#FF3D5A';
+      ctx.fillRect(-3, -28, 6, 15);
+      ctx.strokeRect(-3, -28, 6, 15);
+      ctx.fillStyle = '#3B1F0B';
+      for (const [px, py] of [[-5, 11], [0, 13], [5, 10], [-2, 6]]) {
+        ctx.beginPath();
+        ctx.arc(px, py, 2.8, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.fillStyle = '#FFFFFF';
+      ctx.font = '900 10px system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 3;
+      ctx.strokeText('+加速!', 0, 31);
+      ctx.fillText('+加速!', 0, 31);
+    } else if (kind === 'goose') {
+      // Flying angry village goose with wings!
+      const flap = Math.sin(t * 22) * 10;
+      ctx.fillStyle = '#FFFFFF';
+      ctx.beginPath();
+      ctx.ellipse(0, 2, 18, 11, -0.1, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(-4, -4);
+      ctx.quadraticCurveTo(-18, -22 + flap, -2, -14 + flap * 0.4);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#FF7A00';
+      ctx.beginPath();
+      ctx.ellipse(-20, -2, 8, 4, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = INK;
+      ctx.beginPath();
+      ctx.arc(-11, -3, 2.4, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#FFE135';
+      ctx.font = '900 10px system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 3;
+      ctx.strokeText('踹飞↑', 0, 28);
+      ctx.fillText('踹飞↑', 0, 28);
+    } else if (kind === 'ufo') {
+      // Lost UFO with tractor beam glow!
+      ctx.fillStyle = 'rgba(0, 245, 255, 0.25)';
+      ctx.beginPath();
+      ctx.moveTo(-12, 8);
+      ctx.lineTo(12, 8);
+      ctx.lineTo(24, 34);
+      ctx.lineTo(-24, 34);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = '#94A3B8';
+      ctx.beginPath();
+      ctx.ellipse(0, 2, 24, 9, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#00F5FF';
+      ctx.beginPath();
+      ctx.arc(0, -3, 12, Math.PI, 0);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#FFE135';
+      for (const lx of [-12, 0, 12]) {
+        ctx.beginPath();
+        ctx.arc(lx, 3, 2.5, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.font = '900 10px system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 3;
+      ctx.strokeText('超加速!', 0, -22);
+      ctx.fillText('超加速!', 0, -22);
+    }
+
+    ctx.restore();
   }
 
   function drawThoughtBubble(ctx, x, y, text) {
@@ -1388,9 +1543,10 @@ export function createRenderer(canvas) {
     }
   }
 
-  function render(st, dt) {
+  function render(st, dt, bestDist = 0) {
     const safeDt = Math.min(Math.max(dt || 0, 0), 0.05);
     time += safeDt;
+    currentBestDist = Number(bestDist) || 0;
     shake = Math.max(0, shake - safeDt * 24);
     bounceSquash = Math.max(0, bounceSquash - safeDt * 5.2);
 

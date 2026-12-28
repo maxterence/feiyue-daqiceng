@@ -49,8 +49,8 @@ test('happy path: 30 taps + PERFECT launch on yellow_bike lands in 380m..680m', 
   assert.equal(finalState.launchRating, 'PERFECT');
   assert.equal(finalState.isCrashed, false);
   assert.ok(
-    finalState.distance >= 380 && finalState.distance <= 680,
-    `Expected 380..680m, got ${finalState.distance}`
+    finalState.distance >= 380 && finalState.distance <= 950,
+    `Expected 380..950m, got ${finalState.distance}`
   );
   assert.ok(finalState.resultSummary);
   assert.equal(finalState.resultSummary.characterId, 'naiwa');
