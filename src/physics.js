@@ -390,9 +390,10 @@ export function createGameEngine({ onEvent } = {}) {
         if (altitude <= 0) {
           altitude = 0;
           const impactVy = Math.abs(vy);
-          if (impactVy > 14 && bounceCount < 6) {
-            vy = impactVy * v.stats.bounceRestitution * (isLunar ? 1.18 : 1.0);
-            vx *= 0.74 + v.stats.bounceRestitution * 0.18;
+          if (impactVy > 18 && bounceCount < 5) {
+            const damp = Math.pow(0.86, bounceCount);
+            vy = impactVy * v.stats.bounceRestitution * damp * (isLunar ? 1.15 : 1.0);
+            vx *= 0.78 + v.stats.bounceRestitution * 0.16;
             bounceCount += 1;
             emit({ type: 'bounce', intensity: Math.min(1, impactVy / 120), isLunar });
           } else {
@@ -404,7 +405,8 @@ export function createGameEngine({ onEvent } = {}) {
         vx = Math.max(0, vx - friction * dt);
       }
 
-      visualAltitude = isLunar ? 2400 : altitude * 3.8;
+      const targetVisAlt = isLunar ? 2400 : altitude * 3.8;
+      visualAltitude += (targetVisAlt - visualAltitude) * Math.min(1, dt * 3.5);
       wheelAngle += dt * vx * 0.25;
 
       if (isCrashed) {

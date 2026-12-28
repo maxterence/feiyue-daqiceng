@@ -818,9 +818,9 @@ export function createRenderer(canvas) {
     // On TITLE, keep world planted so the ramp never drifts over moving scenery!
     let worldScroll = 0;
     if (isPedal) {
-      worldScroll = st.wheelAngle * 34;
+      worldScroll = st.wheelAngle * 14;
     } else if (st.state === STATES.RAMP_APPROACH) {
-      worldScroll = st.wheelAngle * 34 + st.rampProgress * 360;
+      worldScroll = st.wheelAngle * 14 + st.rampProgress * 360;
       lastApproachScroll = worldScroll;
     } else if (st.state === STATES.LAUNCH_FREEZE) {
       worldScroll = takeoffScroll;
@@ -1020,24 +1020,30 @@ export function createRenderer(canvas) {
   }
 
   function drawFlightWorld(st) {
-    const pxPerMeter = 2.6;
+    const pxPerMeter = 4.2;
     const camBlend = Math.min(1, st.distance / 150);
     const groundY = lerp(512, 640, camBlend);
     const riderX = lerp(takeoffRiderX, 185, Math.min(1, st.distance / 28));
     const worldScroll = takeoffScroll + st.distance * pxPerMeter;
 
-    // Continuous vertical height from exact launch lip elevation down to touchdown (0px snap!)
-    const baseLaunchAlt = 8;
-    const launchHeightAboveGround = Math.max(62, 512 - takeoffRiderY);
+    // Continuous vertical height: preserve launch-lip elevation during FLIGHT,
+    // then switch to crisp linear bounce height during BOUNCE_ROLL/RESULT (0px seam at altitude=0!)
     let heightAboveGround;
-    if (st.altitude >= baseLaunchAlt) {
-      heightAboveGround = Math.min(
-        groundY - 96,
-        launchHeightAboveGround + Math.pow(st.altitude - baseLaunchAlt, 0.78) * 3.5
-      );
+    if (st.state === STATES.FLIGHT) {
+      const baseLaunchAlt = 8;
+      const launchHeightAboveGround = Math.max(62, 512 - takeoffRiderY);
+      if (st.altitude >= baseLaunchAlt) {
+        heightAboveGround = Math.min(
+          groundY - 96,
+          launchHeightAboveGround + Math.pow(st.altitude - baseLaunchAlt, 0.78) * 3.5
+        );
+      } else {
+        const groundFrac = Math.max(0, st.altitude / baseLaunchAlt);
+        heightAboveGround = lerp(62, launchHeightAboveGround, groundFrac);
+      }
     } else {
-      const groundFrac = Math.max(0, st.altitude / baseLaunchAlt);
-      heightAboveGround = lerp(62, launchHeightAboveGround, groundFrac);
+      // Crisp, realistic ground bounce (no 10x trampoline magnification!)
+      heightAboveGround = 62 + Math.min(180, Math.max(0, st.altitude) * 2.6);
     }
     const riderY = Math.max(96, groundY - heightAboveGround);
     const altDisplay = Math.max(0, heightAboveGround - 62);
@@ -1297,7 +1303,7 @@ export function createRenderer(canvas) {
       LOGICAL_HEIGHT,
       inFlight ? st.visualAltitude : 0,
       inFlight ? st.isLunar : false,
-      inFlight ? st.distance * 2.6 : time * 14,
+      inFlight ? takeoffScroll + st.distance * 4.2 : time * 14,
       time
     );
 
