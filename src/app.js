@@ -8,7 +8,7 @@ import {
 import { createStorage } from './storage.js';
 import { createGameEngine, STATES } from './physics.js';
 import { createAudioEngine } from './audio.js';
-import { createRenderer3D } from './renderer3d.js';
+import { createRenderer } from './renderer.js';
 import { generateResultPosterDataUrl } from './poster.js';
 import { SPRITE_DATA_URIS } from './sprites.js';
 
@@ -18,8 +18,7 @@ function boot() {
 
   const audio = createAudioEngine(save.muted);
   const canvas = document.getElementById('gameCanvas');
-  const fxCanvas = document.getElementById('fxCanvas');
-  const renderer = createRenderer3D(canvas, fxCanvas);
+  const renderer = createRenderer(canvas);
 
   const titleLayer = document.getElementById('titleLayer');
   const playLayer = document.getElementById('playLayer');
@@ -305,7 +304,6 @@ function boot() {
     if (!lastResultMeta) return;
     const dataUrl = generateResultPosterDataUrl(lastResultMeta.summary, {
       isNewRecord: lastResultMeta.isNewRecord,
-      snapshotCanvas: renderer.getSnapshotCanvas(),
     });
     posterImg.src = dataUrl;
     posterDownloadLink.href = dataUrl;

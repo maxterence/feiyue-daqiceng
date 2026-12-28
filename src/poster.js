@@ -56,7 +56,7 @@ export function generateResultPosterDataUrl(summary, { isNewRecord = false, snap
   ctx.fillStyle = '#FFFFFF';
   ctx.font = '900 32px system-ui, sans-serif';
   ctx.textAlign = 'center';
-  ctx.fillText('★ 3D 飞坡吉尼斯认证 ★', 0, 11);
+  ctx.fillText('★ 抖音飞坡吉尼斯认证 ★', 0, 11);
   ctx.restore();
 
   // Snapshot Box (real live 3D WebGL FPV frame!)

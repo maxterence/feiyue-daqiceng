@@ -10,11 +10,10 @@ const zipPath = path.join(distDir, 'feiyue-daqiceng-douyin.zip');
 test('dist/index.html is a valid self-contained zero-external-URL single-file HTML5 bundle with zero WebP', () => {
   assert.ok(fs.existsSync(htmlPath), 'dist/index.html must exist');
   const stat = fs.statSync(htmlPath);
-  assert.ok(stat.size < 2 * 1024 * 1024, `Expected dist/index.html < 2MB, got ${stat.size} bytes`);
+  assert.ok(stat.size < 1024 * 1024, `Expected dist/index.html < 1MB, got ${stat.size} bytes`);
 
   const html = fs.readFileSync(htmlPath, 'utf8');
   assert.ok(html.includes('飞跃大气层'), 'Must include game title 飞跃大气层');
-  assert.ok(html.includes('fxCanvas'), 'Must include #fxCanvas overlay for 3D FPV mode');
   assert.ok(html.includes('data:image/png;base64,'), 'Must embed transparent PNG sprites');
   assert.ok(/(?:^|\s)\.hidden\s*\{\s*display:\s*none/m.test(html), 'Must define global .hidden display:none rule for modals & HUD');
   assert.equal(/image\/webp|\.webp/i.test(html), false, 'Must NOT contain any WebP assets');

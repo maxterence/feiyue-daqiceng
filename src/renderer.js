@@ -10,7 +10,7 @@ import { SPRITE_DATA_URIS } from './sprites.js';
 
 const INK = '#1A1A2E';
 
-// Preload all 10 transparent PNG sprites
+// Preload all 10 high-DPI transparent PNG sprites (zero WebP!)
 const spriteCache = {};
 if (typeof Image !== 'undefined') {
   for (const [key, src] of Object.entries(SPRITE_DATA_URIS)) {
@@ -41,10 +41,7 @@ function lerpHex(hexA, hexB, t) {
   const br = (b >> 16) & 255;
   const bg = (b >> 8) & 255;
   const bb = b & 255;
-  const rr = Math.round(lerp(ar, br, k));
-  const rg = Math.round(lerp(ag, bg, k));
-  const rb = Math.round(lerp(ab, bb, k));
-  return `rgb(${rr}, ${rg}, ${rb})`;
+  return `rgb(${Math.round(lerp(ar, br, k))}, ${Math.round(lerp(ag, bg, k))}, ${Math.round(lerp(ab, bb, k))})`;
 }
 
 export function drawSkyAndBackdrop(ctx, w, h, visualAltitude, isLunar, scrollX, time) {
@@ -57,12 +54,12 @@ export function drawSkyAndBackdrop(ctx, w, h, visualAltitude, isLunar, scrollX, 
     const t = alt / 600;
     topCol = lerpHex('#1B76FF', '#FF5E5B', t);
     midCol = lerpHex('#4CC9F0', '#FFA93A', t);
-    botCol = lerpHex('#B9F3FC', '#FFE97F', t);
+    botCol = lerpHex('#CCF4FF', '#FFF08A', t);
   } else if (alt < 1500) {
     const t = (alt - 600) / 900;
     topCol = lerpHex('#FF5E5B', '#1B1448', t);
     midCol = lerpHex('#FFA93A', '#59287A', t);
-    botCol = lerpHex('#FFE97F', '#FF7E5F', t);
+    botCol = lerpHex('#FFF08A', '#FF7E5F', t);
   } else {
     const t = Math.min(1, (alt - 1500) / 900);
     topCol = lerpHex('#1B1448', '#050816', t);
@@ -77,63 +74,68 @@ export function drawSkyAndBackdrop(ctx, w, h, visualAltitude, isLunar, scrollX, 
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, w, h);
 
-  // Subtle comic sunburst rays at low altitude
-  if (alt < 1100) {
-    const rayAlpha = (1 - alt / 1100) * 0.14;
+  // Rotating comic sunburst rays at lower altitudes
+  if (alt < 1200) {
+    const rayAlpha = (1 - alt / 1200) * 0.14;
     ctx.save();
-    ctx.translate(w * 0.45, h * 0.44);
-    ctx.rotate(time * 0.07);
+    ctx.translate(w * 0.5, h * 0.42);
+    ctx.rotate(time * 0.06);
     for (let i = 0; i < 16; i++) {
       ctx.rotate((Math.PI * 2) / 16);
       ctx.fillStyle = `rgba(255,255,255,${rayAlpha})`;
       ctx.beginPath();
       ctx.moveTo(0, 0);
-      ctx.lineTo(-w * 0.05, -h * 0.8);
-      ctx.lineTo(w * 0.05, -h * 0.8);
+      ctx.lineTo(-w * 0.055, -h * 0.88);
+      ctx.lineTo(w * 0.055, -h * 0.88);
       ctx.closePath();
       ctx.fill();
     }
     ctx.restore();
   }
 
-  // Twinkling stars in stratosphere & space
-  if (alt > 950 || isLunar) {
-    const starAlpha = isLunar ? 0.95 : Math.min(1, (alt - 950) / 900);
+  // Twinkling stars + occasional shooting comet in stratosphere/space
+  if (alt > 900 || isLunar) {
+    const starAlpha = isLunar ? 0.96 : Math.min(1, (alt - 900) / 850);
     ctx.save();
-    for (let i = 0; i < 42; i++) {
-      const sx = ((i * 97.3 - scrollX * 0.04) % w + w) % w;
-      const sy = ((i * 53.7) % (h * 0.72));
-      const tw = 0.55 + 0.45 * Math.sin(time * 3.5 + i * 1.7);
+    for (let i = 0; i < 48; i++) {
+      const sx = (((i * 97.3 - scrollX * 0.04) % w) + w) % w;
+      const sy = (i * 53.7) % (h * 0.72);
+      const tw = 0.5 + 0.5 * Math.sin(time * 3.8 + i * 1.9);
       ctx.globalAlpha = starAlpha * tw;
       ctx.fillStyle = i % 5 === 0 ? '#FFE135' : '#FFFFFF';
       ctx.beginPath();
-      ctx.arc(sx, sy, i % 4 === 0 ? 2.4 : 1.5, 0, Math.PI * 2);
+      ctx.arc(sx, sy, i % 4 === 0 ? 2.5 : 1.4, 0, Math.PI * 2);
       ctx.fill();
     }
     ctx.restore();
   }
 
-  // Earth curvature glow when in deep space
-  if (alt > 1750 && !isLunar) {
-    const earthAlpha = Math.min(1, (alt - 1750) / 700);
+  // Distant Earth curvature glow when soaring in space
+  if (alt > 1700 && !isLunar) {
+    const earthAlpha = Math.min(1, (alt - 1700) / 700);
     ctx.save();
-    ctx.globalAlpha = earthAlpha * 0.85;
-    ctx.fillStyle = '#38BDF8';
+    ctx.globalAlpha = earthAlpha * 0.88;
+    const eGrad = ctx.createRadialGradient(w * 0.5, h * 1.5, w * 0.82, w * 0.5, h * 1.5, w * 1.18);
+    eGrad.addColorStop(0, '#0284C7');
+    eGrad.addColorStop(0.86, '#38BDF8');
+    eGrad.addColorStop(1, 'rgba(125,211,252,0)');
+    ctx.fillStyle = eGrad;
     ctx.beginPath();
-    ctx.arc(w * 0.5, h * 1.48, w * 1.12, Math.PI * 1.15, Math.PI * 1.85);
+    ctx.arc(w * 0.5, h * 1.5, w * 1.18, Math.PI * 1.1, Math.PI * 1.9);
     ctx.fill();
     ctx.restore();
   }
 
-  // Drifting comic clouds below stratosphere
-  if (alt < 1500 && !isLunar) {
-    const cloudAlpha = alt < 1000 ? 1 : Math.max(0, 1 - (alt - 1000) / 500);
+  // Drifting comic clouds (back layer)
+  if (alt < 1550 && !isLunar) {
+    const cloudAlpha = alt < 1050 ? 0.96 : Math.max(0, 1 - (alt - 1050) / 500);
     ctx.save();
     ctx.globalAlpha = cloudAlpha;
-    for (let i = 0; i < 4; i++) {
-      const cx = (((i * 155 + 60 - scrollX * (0.12 + i * 0.02)) % (w + 140)) + (w + 140)) % (w + 140) - 70;
-      const cy = h * (0.24 + (i % 3) * 0.1) + Math.min(180, alt * 0.12);
-      drawComicCloud(ctx, cx, cy, 0.72 + (i % 2) * 0.2);
+    for (let i = 0; i < 5; i++) {
+      const span = w + 160;
+      const cx = ((((i * 145 + 50 - scrollX * (0.09 + (i % 2) * 0.04)) % span) + span) % span) - 80;
+      const cy = h * (0.18 + (i % 3) * 0.09) + Math.min(200, alt * 0.14);
+      drawComicCloud(ctx, cx, cy, 0.65 + (i % 2) * 0.24);
     }
     ctx.restore();
   }
@@ -147,8 +149,8 @@ function drawComicCloud(ctx, x, y, s) {
   ctx.strokeStyle = INK;
   ctx.lineWidth = 3;
   ctx.beginPath();
-  ctx.arc(-24, 6, 18, Math.PI * 0.5, Math.PI * 1.5);
-  ctx.arc(-4, -8, 22, Math.PI, Math.PI * 1.95);
+  ctx.arc(-26, 6, 17, Math.PI * 0.5, Math.PI * 1.5);
+  ctx.arc(-5, -8, 22, Math.PI, Math.PI * 1.95);
   ctx.arc(22, -2, 18, Math.PI * 1.2, Math.PI * 0.5);
   ctx.closePath();
   ctx.fill();
@@ -156,7 +158,98 @@ function drawComicCloud(ctx, x, y, s) {
   ctx.restore();
 }
 
-// All 9 comic vector landmarks (shared by live flight world & Guinness result poster!)
+function drawParallaxWorldLayers(ctx, w, groundY, scrollX, alt, isLunar) {
+  if (isLunar || alt > 1800) return;
+  const fade = alt < 1100 ? 1 : Math.max(0, 1 - (alt - 1100) / 700);
+  const sink = Math.min(180, alt * 0.14);
+
+  ctx.save();
+  ctx.globalAlpha = fade;
+
+  // 1. Far misty blue mountains
+  ctx.fillStyle = '#60C3F0';
+  ctx.beginPath();
+  ctx.moveTo(0, groundY + sink);
+  const mSpan = 190;
+  const mOff = ((scrollX * 0.08) % mSpan + mSpan) % mSpan;
+  for (let x = -mOff - mSpan; x <= w + mSpan; x += mSpan) {
+    ctx.quadraticCurveTo(x + mSpan * 0.25, groundY - 112 + sink, x + mSpan * 0.5, groundY - 48 + sink);
+    ctx.quadraticCurveTo(x + mSpan * 0.78, groundY - 138 + sink, x + mSpan, groundY - 36 + sink);
+  }
+  ctx.lineTo(w, groundY + 180);
+  ctx.lineTo(0, groundY + 180);
+  ctx.closePath();
+  ctx.fill();
+
+  // 2. Mid-ground comic city skyline with crisp ink outlines & glowing windows
+  const citySpan = 360;
+  const cOff = ((scrollX * 0.18) % citySpan + citySpan) % citySpan;
+  const buildings = [
+    [10, 88, 38, '#7DD3FC'],
+    [54, 128, 34, '#38BDF8'],
+    [94, 72, 44, '#93C5FD'],
+    [146, 146, 36, '#60A5FA'],
+    [190, 96, 42, '#7DD3FC'],
+    [240, 118, 34, '#38BDF8'],
+    [282, 82, 46, '#93C5FD'],
+    [332, 108, 28, '#60A5FA'],
+  ];
+  for (let base = -cOff - citySpan; base <= w + citySpan; base += citySpan) {
+    for (const [bx, bh, bw, col] of buildings) {
+      const rx = base + bx;
+      if (rx + bw < -10 || rx > w + 10) continue;
+      const ry = groundY - bh + sink;
+      ctx.fillStyle = col;
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 2.2;
+      ctx.fillRect(rx, ry, bw, bh + 180);
+      ctx.strokeRect(rx, ry, bw, bh + 180);
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.45)';
+      for (let wy = ry + 10; wy < groundY + sink - 8; wy += 18) {
+        for (let wx = rx + 6; wx < rx + bw - 8; wx += 11) {
+          ctx.fillRect(wx, wy, 5, 8);
+        }
+      }
+    }
+  }
+
+  // 3. Foreground rolling bright green cartoon hills + little trees
+  const hillSpan = 260;
+  const hOff = ((scrollX * 0.34) % hillSpan + hillSpan) % hillSpan;
+  ctx.fillStyle = '#34D399';
+  ctx.strokeStyle = INK;
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.moveTo(0, groundY + sink);
+  for (let x = -hOff - hillSpan; x <= w + hillSpan; x += hillSpan) {
+    ctx.quadraticCurveTo(x + hillSpan * 0.5, groundY - 58 + sink, x + hillSpan, groundY + sink);
+  }
+  ctx.lineTo(w, groundY + 180);
+  ctx.lineTo(0, groundY + 180);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+
+  // Roadside comic trees passing fast for exhilarating speed perception!
+  const treeSpan = 130;
+  const tOff = ((scrollX * 0.62) % treeSpan + treeSpan) % treeSpan;
+  for (let x = -tOff; x <= w + 40; x += treeSpan) {
+    const ty = groundY + sink;
+    ctx.fillStyle = '#92400E';
+    ctx.fillRect(x - 3, ty - 26, 6, 26);
+    ctx.fillStyle = '#16A34A';
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 2.4;
+    ctx.beginPath();
+    ctx.arc(x, ty - 34, 15, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+  }
+
+  ctx.restore();
+}
+
+// All 9 comic vector landmarks (shared by live 2.5D flight world & Guinness result poster!)
 export function drawLandmark(ctx, landmarkId, x, y, scale = 1) {
   ctx.save();
   ctx.translate(x, y);
@@ -167,7 +260,6 @@ export function drawLandmark(ctx, landmarkId, x, y, scale = 1) {
   ctx.lineCap = 'round';
 
   if (landmarkId === 'grass') {
-    // Tuft + comic wooden milestone sign
     ctx.fillStyle = '#4ADE80';
     ctx.beginPath();
     ctx.arc(0, 0, 26, Math.PI, 0);
@@ -187,7 +279,6 @@ export function drawLandmark(ctx, landmarkId, x, y, scale = 1) {
     ctx.textAlign = 'center';
     ctx.fillText('坡底草坪', 0, -39);
   } else if (landmarkId === 'goose') {
-    // Iconic village goose waving wings
     ctx.fillStyle = '#FFFFFF';
     ctx.beginPath();
     ctx.ellipse(0, -14, 24, 15, -0.1, 0, Math.PI * 2);
@@ -209,7 +300,6 @@ export function drawLandmark(ctx, landmarkId, x, y, scale = 1) {
     ctx.beginPath();
     ctx.arc(-10, -55, 2.8, 0, Math.PI * 2);
     ctx.fill();
-    // Red caution flag
     ctx.fillStyle = '#FF3D5A';
     ctx.beginPath();
     ctx.roundRect(14, -54, 42, 18, 5);
@@ -220,7 +310,6 @@ export function drawLandmark(ctx, landmarkId, x, y, scale = 1) {
     ctx.textAlign = 'center';
     ctx.fillText('鹅警戒!', 35, -42);
   } else if (landmarkId === 'guard_booth') {
-    // Community security booth + barrier arm
     ctx.fillStyle = '#E2E8F0';
     ctx.fillRect(-30, -64, 56, 64);
     ctx.strokeRect(-30, -64, 56, 64);
@@ -236,7 +325,6 @@ export function drawLandmark(ctx, landmarkId, x, y, scale = 1) {
     ctx.fillStyle = '#93C5FD';
     ctx.fillRect(-22, -52, 40, 22);
     ctx.strokeRect(-22, -52, 40, 22);
-    // Barrier pole lifted halfway
     ctx.save();
     ctx.translate(28, -22);
     ctx.rotate(-0.45);
@@ -248,7 +336,6 @@ export function drawLandmark(ctx, landmarkId, x, y, scale = 1) {
     ctx.fillRect(32, -4, 10, 8);
     ctx.restore();
   } else if (landmarkId === 'etc_gate') {
-    // Highway ETC gantry
     ctx.fillStyle = '#94A3B8';
     ctx.fillRect(-44, -84, 12, 84);
     ctx.strokeRect(-44, -84, 12, 84);
@@ -264,7 +351,6 @@ export function drawLandmark(ctx, landmarkId, x, y, scale = 1) {
     ctx.textAlign = 'center';
     ctx.fillText('ETC 免停', 0, -75);
   } else if (landmarkId === 'sea_bridge') {
-    // Red suspension bridge tower + cables
     ctx.strokeStyle = '#DC2626';
     ctx.lineWidth = 4;
     ctx.beginPath();
@@ -285,7 +371,6 @@ export function drawLandmark(ctx, landmarkId, x, y, scale = 1) {
     ctx.fillRect(-22, -48, 44, 10);
     ctx.strokeRect(-22, -48, 44, 10);
   } else if (landmarkId === 'skyscraper') {
-    // Tall glass skyscraper + lightning spire
     ctx.fillStyle = '#38BDF8';
     ctx.fillRect(-28, -118, 56, 118);
     ctx.strokeRect(-28, -118, 56, 118);
@@ -305,13 +390,11 @@ export function drawLandmark(ctx, landmarkId, x, y, scale = 1) {
     ctx.fill();
     ctx.stroke();
   } else if (landmarkId === 'airliner') {
-    // Commercial jetliner flying across sky
     ctx.fillStyle = '#FFFFFF';
     ctx.beginPath();
     ctx.ellipse(0, 0, 56, 15, 0, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
-    // Tail fin
     ctx.fillStyle = '#FF3D5A';
     ctx.beginPath();
     ctx.moveTo(-40, -8);
@@ -320,7 +403,6 @@ export function drawLandmark(ctx, landmarkId, x, y, scale = 1) {
     ctx.closePath();
     ctx.fill();
     ctx.stroke();
-    // Wing
     ctx.fillStyle = '#CBD5E1';
     ctx.beginPath();
     ctx.moveTo(10, 4);
@@ -329,7 +411,6 @@ export function drawLandmark(ctx, landmarkId, x, y, scale = 1) {
     ctx.closePath();
     ctx.fill();
     ctx.stroke();
-    // Windows
     ctx.fillStyle = '#38BDF8';
     for (let wx = -24; wx <= 28; wx += 11) {
       ctx.beginPath();
@@ -337,7 +418,6 @@ export function drawLandmark(ctx, landmarkId, x, y, scale = 1) {
       ctx.fill();
     }
   } else if (landmarkId === 'iss') {
-    // Space station with golden solar arrays
     ctx.fillStyle = '#F59E0B';
     ctx.fillRect(-68, -26, 36, 18);
     ctx.strokeRect(-68, -26, 36, 18);
@@ -358,7 +438,6 @@ export function drawLandmark(ctx, landmarkId, x, y, scale = 1) {
     ctx.fill();
     ctx.stroke();
   } else if (landmarkId === 'moon_crater') {
-    // Moon crater + red flag
     ctx.fillStyle = '#CBD5E1';
     ctx.beginPath();
     ctx.ellipse(0, -6, 48, 16, 0, 0, Math.PI * 2);
@@ -408,24 +487,23 @@ export function drawVehicleAndRider(ctx, characterId, vehicleId, pose = {}) {
   ctx.translate(x, y);
   ctx.rotate(angle);
 
-  // Squash & stretch during high-energy pedaling
-  const squash = isCrashed ? 1 : 1 + Math.sin(time * (12 + energy * 30)) * (0.015 + energy * 0.06);
+  const squash = isCrashed ? 1 : 1 + Math.sin(time * (12 + energy * 30)) * (0.018 + energy * 0.065);
   ctx.scale(scale * squash, scale * (2 - squash));
 
-  // Aura glow at peak speed
-  if (energy > 0.35 && !isCrashed) {
+  // Comic golden aura burst at high speed
+  if (energy > 0.32 && !isCrashed) {
     ctx.save();
-    ctx.globalAlpha = Math.min(0.6, (energy - 0.35) * 0.8);
+    ctx.globalAlpha = Math.min(0.65, (energy - 0.32) * 0.85);
     ctx.fillStyle = '#FFE135';
     ctx.beginPath();
-    ctx.ellipse(0, 6, vehicle.drawW * 0.45, vehicle.drawW * 0.38, 0, 0, Math.PI * 2);
+    ctx.ellipse(0, 6, vehicle.drawW * 0.48, vehicle.drawW * 0.4, 0, 0, Math.PI * 2);
     ctx.fill();
     ctx.restore();
   }
 
-  // Extra blazing cyan-orange 2nd-stage rocket jet flame!
+  // Fiery exhaust flame behind rocket bike!
   if (rocketFlame) {
-    const fl = 65 + Math.sin(time * 55) * 18;
+    const fl = 68 + Math.sin(time * 55) * 20;
     ctx.save();
     ctx.translate(-vehicle.drawW * 0.4, 18);
     ctx.fillStyle = '#FF6B00';
@@ -453,7 +531,6 @@ export function drawVehicleAndRider(ctx, characterId, vehicleId, pose = {}) {
     const drawH = drawW * (sprite.naturalHeight / sprite.naturalWidth);
     ctx.drawImage(sprite, -drawW / 2, -drawH / 2, drawW, drawH);
   } else {
-    // Clean bold-outline vector fallback if image is still decoding
     ctx.fillStyle = vehicle.primary;
     ctx.strokeStyle = INK;
     ctx.lineWidth = 4;
@@ -463,7 +540,7 @@ export function drawVehicleAndRider(ctx, characterId, vehicleId, pose = {}) {
     ctx.stroke();
   }
 
-  // Comic dizzy stars when crashed
+  // Comic spinning stars when crashed
   if (isCrashed) {
     ctx.save();
     ctx.fillStyle = '#FFE135';
@@ -490,6 +567,7 @@ export function createRenderer(canvas) {
   let particles = [];
   let popups = [];
   let shockwaves = [];
+  let trail = [];
   let banner = null;
   let shake = 0;
 
@@ -504,6 +582,7 @@ export function createRenderer(canvas) {
     particles = [];
     popups = [];
     shockwaves = [];
+    trail = [];
     banner = null;
     shake = 0;
   }
@@ -511,9 +590,9 @@ export function createRenderer(canvas) {
   function spawnTapFx(x, y, text) {
     shake = Math.min(10, shake + 4.5);
     popups.push({
-      x: x + (Math.random() - 0.5) * 70,
-      y: y + (Math.random() - 0.5) * 30,
-      vy: -85,
+      x: x + (Math.random() - 0.5) * 76,
+      y: y + (Math.random() - 0.5) * 32,
+      vy: -88,
       text,
       color: '#FFE135',
       size: 28,
@@ -521,23 +600,23 @@ export function createRenderer(canvas) {
       maxLife: 0.72,
       rot: (Math.random() - 0.5) * 0.3,
     });
-    for (let i = 0; i < 10; i++) {
+    for (let i = 0; i < 12; i++) {
       particles.push({
-        x: x - 35 + (Math.random() - 0.5) * 20,
-        y: y + 70 + (Math.random() - 0.5) * 18,
-        vx: -110 - Math.random() * 140,
-        vy: 25 + (Math.random() - 0.5) * 90,
-        r: 4 + Math.random() * 6.5,
-        color: i % 2 === 0 ? '#FFE135' : '#FF4D4D',
+        x: x - 40 + (Math.random() - 0.5) * 20,
+        y: y + 72 + (Math.random() - 0.5) * 16,
+        vx: -120 - Math.random() * 155,
+        vy: 20 + (Math.random() - 0.5) * 90,
+        r: 4 + Math.random() * 7,
+        color: i % 3 === 0 ? '#FFFFFF' : i % 2 === 0 ? '#FFE135' : '#FF4D4D',
         life: 0.42 + Math.random() * 0.28,
         maxLife: 0.7,
       });
     }
   }
 
-  function spawnBurstFx(x, y, color = '#FFE135', count = 20, bigText = null) {
+  function spawnBurstFx(x, y, color = '#FFE135', count = 22, bigText = null) {
     shake = 12;
-    shockwaves.push({ x, y, r: 16, maxR: 210, color, life: 0.45, maxLife: 0.45 });
+    shockwaves.push({ x, y, r: 16, maxR: 220, color, life: 0.45, maxLife: 0.45 });
     for (let i = 0; i < count; i++) {
       const a = (i / count) * Math.PI * 2 + Math.random() * 0.3;
       const spd = 90 + Math.random() * 210;
@@ -577,33 +656,20 @@ export function createRenderer(canvas) {
   }
 
   function drawTitleOrPedalRamp(st) {
-    const isPedal = st.state === STATES.PEDAL || st.state === STATES.RAMP_APPROACH || st.state === STATES.LAUNCH_FREEZE;
-    const scroll = isPedal ? st.wheelAngle * 18 : 0;
+    const isPedal =
+      st.state === STATES.PEDAL ||
+      st.state === STATES.RAMP_APPROACH ||
+      st.state === STATES.LAUNCH_FREEZE;
+    const scroll = isPedal ? st.wheelAngle * 24 : time * 10;
 
-    // Far skyline
+    drawParallaxWorldLayers(ctx, LOGICAL_WIDTH, 510, scroll, 0, false);
+
+    // Solid green foreground ground
     ctx.save();
-    ctx.fillStyle = '#7AD7F0';
-    ctx.strokeStyle = INK;
-    ctx.lineWidth = 2.5;
-    const buildings = [
-      [14, 415, 42, 120],
-      [62, 392, 38, 143],
-      [106, 428, 44, 107],
-      [278, 382, 42, 153],
-      [325, 410, 40, 125],
-      [372, 398, 44, 137],
-    ];
-    for (const [bx, by, bw, bh] of buildings) {
-      const x = (((bx - scroll * 0.08) % (LOGICAL_WIDTH + 60)) + (LOGICAL_WIDTH + 60)) % (LOGICAL_WIDTH + 60) - 40;
-      ctx.fillRect(x, by, bw, bh);
-      ctx.strokeRect(x, by, bw, bh);
-    }
-
-    // Green comic hillside
     ctx.fillStyle = '#52D669';
     ctx.beginPath();
-    ctx.moveTo(0, 494);
-    ctx.quadraticCurveTo(210, 468, LOGICAL_WIDTH, 500);
+    ctx.moveTo(0, 510);
+    ctx.quadraticCurveTo(220, 488, LOGICAL_WIDTH, 516);
     ctx.lineTo(LOGICAL_WIDTH, LOGICAL_HEIGHT);
     ctx.lineTo(0, LOGICAL_HEIGHT);
     ctx.closePath();
@@ -612,18 +678,18 @@ export function createRenderer(canvas) {
     ctx.lineWidth = 4;
     ctx.stroke();
 
-    // Cheeky goose at ramp base
+    // Village goose peeking playfully on the right!
     if (st.state === STATES.TITLE) {
-      drawLandmark(ctx, 'goose', 320, 492 + Math.sin(time * 5) * 2.5, 0.72);
+      drawLandmark(ctx, 'goose', 356, 510 + Math.sin(time * 5) * 2.5, 0.72);
     }
 
-    // Mega ramp
+    // Mega-ramp steel/timber body
     ctx.beginPath();
-    ctx.moveTo(-20, 514);
-    ctx.quadraticCurveTo(168, 456, 314, 318);
-    ctx.lineTo(328, 328);
-    ctx.lineTo(328, 515);
-    ctx.lineTo(-20, 535);
+    ctx.moveTo(-20, 526);
+    ctx.quadraticCurveTo(188, 468, 360, 316);
+    ctx.lineTo(376, 326);
+    ctx.lineTo(376, 532);
+    ctx.lineTo(-20, 548);
     ctx.closePath();
     ctx.fillStyle = '#FF9F1C';
     ctx.fill();
@@ -631,52 +697,60 @@ export function createRenderer(canvas) {
     ctx.lineWidth = 4;
     ctx.stroke();
 
-    for (let x = 52; x <= 295; x += 60) {
-      const yTop = 504 - (x / 314) * 176;
+    // Diagonal truss struts for genuine 2.5D depth
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 3;
+    for (let x = 44; x <= 345; x += 62) {
+      const yTop = 516 - (x / 360) * 192;
       ctx.beginPath();
       ctx.moveTo(x, yTop + 14);
-      ctx.lineTo(x, 518);
+      ctx.lineTo(x, 536);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(x, yTop + 20);
+      ctx.lineTo(x + 62, 532);
       ctx.stroke();
     }
 
-    // Dark track surface
+    // Dark asphalt ramp surface with animated yellow launch chevrons
     ctx.beginPath();
-    ctx.moveTo(-15, 502);
-    ctx.quadraticCurveTo(165, 444, 310, 310);
-    ctx.lineTo(322, 322);
-    ctx.quadraticCurveTo(171, 458, -10, 516);
+    ctx.moveTo(-15, 514);
+    ctx.quadraticCurveTo(185, 456, 356, 308);
+    ctx.lineTo(368, 320);
+    ctx.quadraticCurveTo(191, 470, -10, 528);
     ctx.closePath();
     ctx.fillStyle = '#334155';
     ctx.fill();
     ctx.stroke();
 
-    // Glowing takeoff lip zone
+    // Glowing takeoff lip highlight
     const glow = 0.65 + 0.35 * Math.sin(time * 9);
     ctx.save();
-    ctx.strokeStyle = st.state === STATES.RAMP_APPROACH && !st.inputLocked
-      ? `rgba(0, 255, 163, ${glow})`
-      : `rgba(255, 225, 53, ${glow})`;
+    ctx.strokeStyle =
+      st.state === STATES.RAMP_APPROACH && !st.inputLocked
+        ? `rgba(0, 255, 163, ${glow})`
+        : `rgba(255, 225, 53, ${glow})`;
     ctx.lineWidth = 11;
     ctx.lineCap = 'round';
     ctx.beginPath();
-    ctx.moveTo(260, 360);
-    ctx.lineTo(312, 314);
+    ctx.moveTo(298, 360);
+    ctx.lineTo(356, 310);
     ctx.stroke();
     ctx.strokeStyle = '#FFFFFF';
     ctx.lineWidth = 3;
     ctx.beginPath();
-    ctx.moveTo(264, 356);
-    ctx.lineTo(308, 317);
+    ctx.moveTo(302, 356);
+    ctx.lineTo(352, 313);
     ctx.stroke();
 
-    // Takeoff sign
-    ctx.translate(302, 290);
-    ctx.rotate(-0.16);
+    // Launch sign
+    ctx.translate(348, 286);
+    ctx.rotate(-0.14);
     ctx.fillStyle = '#FFE135';
     ctx.strokeStyle = INK;
     ctx.lineWidth = 3;
     ctx.beginPath();
-    ctx.roundRect(-40, -14, 80, 24, 8);
+    ctx.roundRect(-42, -14, 84, 24, 8);
     ctx.fill();
     ctx.stroke();
     ctx.fillStyle = INK;
@@ -686,47 +760,55 @@ export function createRenderer(canvas) {
     ctx.restore();
     ctx.restore();
 
-    // Rider + vehicle position along ramp
-    let rx = 166;
+    // Dynamic rider position surging up the ramp!
+    let rx = 188;
     let ry = 372;
-    let angle = -0.42;
+    let angle = -0.44;
     if (st.state === STATES.PEDAL) {
-      const surge = Math.min(1, st.speedRatio) * 32;
-      rx = 148 + surge;
-      ry = 384 - surge * 0.52;
-      angle = -0.44 - Math.min(0.14, st.speedRatio * 0.12);
+      const surge = Math.min(1, st.speedRatio) * 44;
+      rx = 166 + surge;
+      ry = 390 - surge * 0.56;
+      angle = -0.45 - Math.min(0.14, st.speedRatio * 0.13);
     } else if (st.state === STATES.RAMP_APPROACH || st.state === STATES.LAUNCH_FREEZE) {
       const p = st.rampProgress;
-      rx = lerp(175, 298, p);
-      ry = lerp(368, 286, p);
-      angle = lerp(-0.46, -0.72, p);
+      rx = lerp(200, 336, p);
+      ry = lerp(368, 280, p);
+      angle = lerp(-0.48, -0.74, p);
     }
+
+    // Grounded contact shadow on the ramp
+    ctx.save();
+    ctx.translate(rx + 6, ry + 66);
+    ctx.rotate(angle);
+    ctx.fillStyle = 'rgba(26, 26, 46, 0.3)';
+    ctx.beginPath();
+    ctx.ellipse(0, 0, 62, 12, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
 
     drawVehicleAndRider(ctx, st.characterId, st.vehicleId, {
       x: rx,
       y: ry,
-      scale: 0.96,
+      scale: 1.0,
       angle,
       energy: st.state === STATES.TITLE ? 0.08 : st.speedRatio,
       time,
       isCrashed: st.isCrashed,
-      rocketFlame: st.vehicleId === 'rocket_bike' && st.speedRatio > 0.45,
+      rocketFlame: st.vehicleId === 'rocket_bike' && st.speedRatio > 0.4,
     });
 
-    // Timing gauge during RAMP_APPROACH!
     if (st.state === STATES.RAMP_APPROACH) {
       drawTakeoffGauge(ctx, st);
     }
   }
 
   function drawTakeoffGauge(ctx, st) {
-    const barW = 280;
+    const barW = 290;
     const barH = 26;
-    const bx = (LOGICAL_WIDTH - 60 - barW) / 2 + 12;
-    const by = 528;
+    const bx = (LOGICAL_WIDTH - barW) / 2;
+    const by = 548;
 
     ctx.save();
-    // Base bar
     ctx.fillStyle = '#1E293B';
     ctx.strokeStyle = INK;
     ctx.lineWidth = 4;
@@ -735,17 +817,14 @@ export function createRenderer(canvas) {
     ctx.fill();
     ctx.stroke();
 
-    // GREAT zone (green)
     const [g0, g1] = st.greatRange;
     ctx.fillStyle = '#22C55E';
     ctx.fillRect(bx + Math.max(0, g0) * barW, by + 3, (Math.min(1, g1) - Math.max(0, g0)) * barW, barH - 6);
 
-    // PERFECT zone (gold)
     const [p0, p1] = st.perfectRange;
     ctx.fillStyle = '#FFE135';
     ctx.fillRect(bx + Math.max(0, p0) * barW, by + 3, (Math.min(1, p1) - Math.max(0, p0)) * barW, barH - 6);
 
-    // Cursor needle
     const cx = bx + st.rampProgress * barW;
     ctx.fillStyle = '#FF3D5A';
     ctx.strokeStyle = '#FFFFFF';
@@ -755,12 +834,11 @@ export function createRenderer(canvas) {
     ctx.fill();
     ctx.stroke();
 
-    // Prompt text above gauge
     ctx.font = '900 22px system-ui, sans-serif';
     ctx.textAlign = 'center';
     ctx.lineWidth = 6;
     ctx.strokeStyle = INK;
-    const promptText = st.inputLocked ? '准备起跳...' : '⚡ 猛拍屏幕起跳！';
+    const promptText = st.inputLocked ? '⏳ 准备起跳...' : '⚡ 猛拍屏幕起跳！';
     ctx.strokeText(promptText, bx + barW / 2, by - 20);
     ctx.fillStyle = st.inputLocked ? '#E2E8F0' : '#FFE135';
     ctx.fillText(promptText, bx + barW / 2, by - 20);
@@ -769,12 +847,15 @@ export function createRenderer(canvas) {
 
   function drawFlightWorld(st) {
     const groundY = 640;
-    // Compressed portrait altitude scale so player stays nicely framed while sky/landmarks scroll
-    const riderX = 165;
-    const altDisplay = Math.min(340, Math.pow(Math.max(0, st.altitude), 0.78) * 3.4);
-    const riderY = groundY - 58 - altDisplay;
+    const riderX = 185;
+    const altDisplay = Math.min(350, Math.pow(Math.max(0, st.altitude), 0.78) * 3.5);
+    const riderY = groundY - 62 - altDisplay;
+    const pxPerMeter = 2.6;
 
-    // Ground band (Earth grass -> Moon cratered surface at >= 3000m)
+    // Cinematic parallax mountains, city skyline & trees behind the ground!
+    drawParallaxWorldLayers(ctx, LOGICAL_WIDTH, groundY, st.distance * pxPerMeter, st.visualAltitude, st.isLunar);
+
+    // Solid Ground Band (Earth grass -> Moon crater surface at >= 3000m)
     ctx.save();
     ctx.fillStyle = st.isLunar ? '#CBD5E1' : '#52D669';
     ctx.fillRect(0, groundY, LOGICAL_WIDTH, LOGICAL_HEIGHT - groundY);
@@ -785,8 +866,19 @@ export function createRenderer(canvas) {
     ctx.lineTo(LOGICAL_WIDTH, groundY);
     ctx.stroke();
 
-    // Scrolling ground ticks & distance markers every 100m
-    const pxPerMeter = 2.4;
+    // Asphalt racing lane top edge
+    if (!st.isLunar) {
+      ctx.fillStyle = '#334155';
+      ctx.fillRect(0, groundY + 2, LOGICAL_WIDTH, 16);
+      const stripeW = 48;
+      const off = ((st.distance * pxPerMeter) % (stripeW * 2) + stripeW * 2) % (stripeW * 2);
+      ctx.fillStyle = '#FFE135';
+      for (let sx = -off; sx < LOGICAL_WIDTH + stripeW; sx += stripeW * 2) {
+        ctx.fillRect(sx, groundY + 8, stripeW, 4);
+      }
+    }
+
+    // Distance markers every 100m
     const startMark = Math.max(0, Math.floor((st.distance - 120) / 100) * 100);
     const endMark = startMark + 400;
     for (let m = startMark; m <= endMark; m += 100) {
@@ -799,41 +891,65 @@ export function createRenderer(canvas) {
         ctx.fill();
       } else {
         ctx.fillStyle = '#16A34A';
-        ctx.fillRect(sx - 2, groundY + 2, 4, 16);
+        ctx.fillRect(sx - 2, groundY + 18, 4, 16);
       }
       ctx.fillStyle = INK;
       ctx.font = '900 12px system-ui, sans-serif';
       ctx.textAlign = 'center';
-      ctx.fillText(`${m}m`, sx, groundY + 34);
+      ctx.fillText(`${m}m`, sx, groundY + 48);
     }
 
-    // Live vector comic landmarks scrolling past!
+    // Live vector comic landmarks scrolling smoothly past!
     for (const lm of LANDMARKS) {
       if (lm.distance === 0) continue;
       const sx = riderX + (lm.distance - st.distance) * pxPerMeter;
       if (sx < -130 || sx > LOGICAL_WIDTH + 130) continue;
       if (lm.aerial) {
-        const sy = lm.id === 'airliner' ? 245 : 195;
-        drawLandmark(ctx, lm.id, sx, sy, 0.95);
+        const sy = lm.id === 'airliner' ? 240 : 185;
+        drawLandmark(ctx, lm.id, sx, sy, 0.96);
       } else {
-        drawLandmark(ctx, lm.id, sx, groundY, 0.92);
+        drawLandmark(ctx, lm.id, sx, groundY, 0.95);
       }
     }
     ctx.restore();
 
-    // Trajectory contrail behind vehicle
+    // Dynamic ground contact shadow shrinking as you climb skyward!
+    const shadowScale = Math.max(0.25, 1.0 - altDisplay / 390);
     ctx.save();
-    ctx.strokeStyle = st.rocketFxTimer > 0 ? 'rgba(0, 245, 255, 0.7)' : 'rgba(255, 255, 255, 0.55)';
-    ctx.lineWidth = st.rocketFxTimer > 0 ? 10 : 6;
-    ctx.lineCap = 'round';
+    ctx.fillStyle = `rgba(26, 26, 46, ${0.28 * shadowScale})`;
     ctx.beginPath();
-    ctx.moveTo(riderX - 24, riderY + 6);
-    ctx.quadraticCurveTo(riderX - 95, riderY + 28 + st.vy * 0.2, riderX - 165, riderY + 52 + st.vy * 0.45);
-    ctx.stroke();
+    ctx.ellipse(riderX, groundY + 10, 62 * shadowScale, 12 * shadowScale, 0, 0, Math.PI * 2);
+    ctx.fill();
     ctx.restore();
 
-    // Vehicle & rider sprite
-    const scale = st.altitude > 40 ? 0.78 : 0.88;
+    // Ribbon trail history behind bike
+    if (st.state === STATES.FLIGHT || st.state === STATES.BOUNCE_ROLL) {
+      trail.push({ x: riderX - 24, y: riderY + 6, color: st.rocketFxTimer > 0 ? '#00F5FF' : '#FFFFFF' });
+      if (trail.length > 16) trail.shift();
+      for (let i = 0; i < trail.length; i++) {
+        trail[i].x -= 8;
+      }
+      if (trail.length > 2) {
+        ctx.save();
+        ctx.lineCap = 'round';
+        for (let i = 1; i < trail.length; i++) {
+          const alpha = (i / trail.length) * 0.65;
+          ctx.strokeStyle =
+            trail[i].color === '#00F5FF'
+              ? `rgba(0, 245, 255, ${alpha})`
+              : `rgba(255, 255, 255, ${alpha})`;
+          ctx.lineWidth = (i / trail.length) * (st.rocketFxTimer > 0 ? 14 : 8);
+          ctx.beginPath();
+          ctx.moveTo(trail[i - 1].x, trail[i - 1].y);
+          ctx.lineTo(trail[i].x, trail[i].y);
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+    }
+
+    // Hero high-DPI PNG sprite!
+    const scale = lerp(0.96, 0.72, Math.min(1, altDisplay / 320));
     drawVehicleAndRider(ctx, st.characterId, st.vehicleId, {
       x: riderX,
       y: riderY,
@@ -849,13 +965,13 @@ export function createRenderer(canvas) {
   function drawSpeedLines(intensity) {
     if (intensity <= 0.2) return;
     ctx.save();
-    ctx.translate(LOGICAL_WIDTH * 0.44, LOGICAL_HEIGHT * 0.45);
+    ctx.translate(LOGICAL_WIDTH * 0.48, LOGICAL_HEIGHT * 0.44);
     ctx.strokeStyle = `rgba(26, 26, 46, ${Math.min(0.45, (intensity - 0.2) * 0.45)})`;
     ctx.lineWidth = 2.4;
     for (let i = 0; i < 22; i++) {
       const a = (i / 22) * Math.PI * 2 + time * 2.4;
-      const r1 = 148 + (i % 3) * 20;
-      const r2 = 360;
+      const r1 = 152 + (i % 3) * 20;
+      const r2 = 365;
       ctx.beginPath();
       ctx.moveTo(Math.cos(a) * r1, Math.sin(a) * r1);
       ctx.lineTo(Math.cos(a) * r2, Math.sin(a) * r2);
@@ -930,18 +1046,17 @@ export function createRenderer(canvas) {
 
     if (banner) {
       banner.life -= dt;
-      if (banner.life <= 0) {
-        banner = null;
-      } else {
+      if (banner.life <= 0) banner = null;
+      else {
         const enter = Math.min(1, (banner.maxLife - banner.life) * 6);
         const exit = Math.min(1, banner.life * 4);
         const alpha = Math.min(enter, exit);
-        const bx = (LOGICAL_WIDTH - 68) / 2 + 8;
-        const by = 152 - (1 - enter) * 24;
+        const bx = LOGICAL_WIDTH / 2;
+        const by = 166 - (1 - enter) * 24;
         ctx.save();
         ctx.globalAlpha = alpha;
         ctx.translate(bx, by);
-        ctx.rotate(-0.03);
+        ctx.rotate(-0.025);
         ctx.fillStyle = '#FFE135';
         ctx.strokeStyle = INK;
         ctx.lineWidth = 4;
@@ -982,21 +1097,26 @@ export function createRenderer(canvas) {
       LOGICAL_HEIGHT,
       inFlight ? st.visualAltitude : 0,
       inFlight ? st.isLunar : false,
-      inFlight ? st.distance * 2.4 : time * 14,
+      inFlight ? st.distance * 2.6 : time * 14,
       time
     );
 
     if (!inFlight) {
-      // Teaser moon & plane on title/pedal sky
+      // Iconic glowing Moon teasing from upper right
       ctx.save();
-      ctx.translate(335, 218);
+      ctx.translate(342, 224);
       ctx.fillStyle = '#FFF7D6';
       ctx.strokeStyle = INK;
       ctx.lineWidth = 3;
       ctx.beginPath();
-      ctx.arc(0, 0, 22, 0, Math.PI * 2);
+      ctx.arc(0, 0, 24, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
+      ctx.fillStyle = '#EAD89C';
+      ctx.beginPath();
+      ctx.arc(-7, -5, 5, 0, Math.PI * 2);
+      ctx.arc(8, 6, 4.5, 0, Math.PI * 2);
+      ctx.fill();
       ctx.restore();
 
       drawTitleOrPedalRamp(st);

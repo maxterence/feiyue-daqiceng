@@ -98,5 +98,5 @@ const zipBuf = createSingleFileZip('index.html', htmlBuf);
 fs.writeFileSync(outZipPath, zipBuf);
 
 console.log(
-  `Built 3D dist/index.html (${(htmlBuf.length / 1024).toFixed(1)} KB) and dist/feiyue-daqiceng-douyin.zip (${(zipBuf.length / 1024).toFixed(1)} KB)`
+  `Built 2.5D dist/index.html (${(htmlBuf.length / 1024).toFixed(1)} KB) and dist/feiyue-daqiceng-douyin.zip (${(zipBuf.length / 1024).toFixed(1)} KB)`
 );
