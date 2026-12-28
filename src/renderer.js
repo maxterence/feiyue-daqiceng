@@ -98,7 +98,7 @@ export function drawSkyAndBackdrop(ctx, w, h, visualAltitude, isLunar, scrollX, 
     const starAlpha = isLunar ? 0.96 : Math.min(1, (alt - 900) / 850);
     ctx.save();
     for (let i = 0; i < 48; i++) {
-      const sx = (((i * 97.3 - scrollX * 0.04) % w) + w) % w;
+      const sx = (((i * 97.3 - scrollX * (0.14 + (i % 3) * 0.08)) % w) + w) % w;
       const sy = (i * 53.7) % (h * 0.72);
       const tw = 0.5 + 0.5 * Math.sin(time * 3.8 + i * 1.9);
       ctx.globalAlpha = starAlpha * tw;
@@ -131,11 +131,11 @@ export function drawSkyAndBackdrop(ctx, w, h, visualAltitude, isLunar, scrollX, 
     const cloudAlpha = alt < 1050 ? 0.96 : Math.max(0, 1 - (alt - 1050) / 500);
     ctx.save();
     ctx.globalAlpha = cloudAlpha;
-    for (let i = 0; i < 5; i++) {
-      const span = w + 160;
-      const cx = ((((i * 145 + 50 - scrollX * (0.09 + (i % 2) * 0.04)) % span) + span) % span) - 80;
-      const cy = h * (0.18 + (i % 3) * 0.09) + Math.min(200, alt * 0.14);
-      drawComicCloud(ctx, cx, cy, 0.65 + (i % 2) * 0.24);
+    for (let i = 0; i < 6; i++) {
+      const span = w + 180;
+      const cx = ((((i * 135 + 40 - scrollX * (0.28 + (i % 2) * 0.16)) % span) + span) % span) - 90;
+      const cy = h * (0.14 + (i % 3) * 0.11) + Math.min(180, alt * 0.12);
+      drawComicCloud(ctx, cx, cy, 0.62 + (i % 2) * 0.25);
     }
     ctx.restore();
   }
@@ -1020,7 +1020,7 @@ export function createRenderer(canvas) {
   }
 
   function drawFlightWorld(st) {
-    const pxPerMeter = 4.2;
+    const pxPerMeter = 6.8;
     const camBlend = Math.min(1, st.distance / 150);
     const groundY = lerp(512, 640, camBlend);
     const riderX = lerp(takeoffRiderX, 185, Math.min(1, st.distance / 28));
@@ -1169,18 +1169,29 @@ export function createRenderer(canvas) {
   }
 
   function drawSpeedLines(intensity) {
-    if (intensity <= 0.2) return;
+    if (intensity <= 0.16) return;
+    const k = Math.min(1.4, intensity);
+    const count = Math.round(10 + k * 14);
+    const speed = 780 + k * 920;
     ctx.save();
-    ctx.translate(LOGICAL_WIDTH * 0.48, LOGICAL_HEIGHT * 0.44);
-    ctx.strokeStyle = `rgba(26, 26, 46, ${Math.min(0.45, (intensity - 0.2) * 0.45)})`;
-    ctx.lineWidth = 2.4;
-    for (let i = 0; i < 22; i++) {
-      const a = (i / 22) * Math.PI * 2 + time * 2.4;
-      const r1 = 152 + (i % 3) * 20;
-      const r2 = 365;
+    ctx.lineCap = 'round';
+    for (let i = 0; i < count; i++) {
+      const seed = i * 97.13;
+      const laneY = ((seed * 3.7) % (LOGICAL_HEIGHT - 120)) + 48;
+      const len = 58 + (i % 4) * 34 + k * 48;
+      const span = LOGICAL_WIDTH + len + 180;
+      const x = LOGICAL_WIDTH + 60 - (((time * speed + seed * 19) % span) + span) % span;
+      const alpha = Math.min(0.68, (k - 0.12) * (0.28 + (i % 3) * 0.12));
+      ctx.strokeStyle =
+        k > 1.0 && i % 2 === 0
+          ? `rgba(0, 245, 255, ${alpha})`
+          : i % 3 === 0
+            ? `rgba(255, 255, 255, ${alpha})`
+            : `rgba(26, 26, 46, ${alpha * 0.36})`;
+      ctx.lineWidth = i % 3 === 0 ? 3.2 : 2.0;
       ctx.beginPath();
-      ctx.moveTo(Math.cos(a) * r1, Math.sin(a) * r1);
-      ctx.lineTo(Math.cos(a) * r2, Math.sin(a) * r2);
+      ctx.moveTo(x, laneY);
+      ctx.lineTo(x + len, laneY);
       ctx.stroke();
     }
     ctx.restore();
@@ -1303,7 +1314,7 @@ export function createRenderer(canvas) {
       LOGICAL_HEIGHT,
       inFlight ? st.visualAltitude : 0,
       inFlight ? st.isLunar : false,
-      inFlight ? takeoffScroll + st.distance * 4.2 : time * 14,
+      inFlight ? takeoffScroll + st.distance * 6.8 : time * 14,
       time
     );
 
@@ -1331,7 +1342,7 @@ export function createRenderer(canvas) {
       }
     } else {
       drawFlightWorld(st);
-      drawSpeedLines(st.rocketFxTimer > 0 ? 1.1 : Math.min(0.95, st.vx / 135));
+      drawSpeedLines(st.rocketFxTimer > 0 ? 1.35 : Math.min(1.05, st.vx / 75));
     }
 
     drawFxAndBanner(safeDt);
