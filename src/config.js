@@ -5,8 +5,8 @@ export const LUNAR_TRANSITION_DISTANCE = 3000;
 
 export const TIMING = {
   pedalDuration: 5.0,
-  inputLockDuration: 0.22,
-  rampApproachDuration: 0.85,
+  inputLockDuration: 0.65,
+  rampApproachDuration: 2.0,
   launchFreezeDuration: 0.22,
   stopHoldDuration: 0.45,
   maxDt: 0.05,

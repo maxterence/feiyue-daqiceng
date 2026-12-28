@@ -898,44 +898,88 @@ export function createRenderer(canvas) {
   }
 
   function drawTakeoffGauge(ctx, st) {
-    const barW = 290;
-    const barH = 26;
+    const barW = 320;
+    const barH = 34;
     const bx = (LOGICAL_WIDTH - barW) / 2;
     const by = 548;
 
+    const [g0, g1] = st.greatRange;
+    const [p0, p1] = st.perfectRange;
+    const inPerfect = st.rampProgress >= p0 && st.rampProgress <= p1;
+    const inGreat = !inPerfect && st.rampProgress >= g0 && st.rampProgress <= g1;
+
     ctx.save();
+    // Outer track with dynamic glow when pointer is inside target zones
+    if (!st.inputLocked && (inPerfect || inGreat)) {
+      ctx.shadowColor = inPerfect ? '#FFE135' : '#22C55E';
+      ctx.shadowBlur = 18;
+    }
     ctx.fillStyle = '#1E293B';
-    ctx.strokeStyle = INK;
+    ctx.strokeStyle = !st.inputLocked && inPerfect ? '#FFE135' : !st.inputLocked && inGreat ? '#22C55E' : INK;
     ctx.lineWidth = 4;
     ctx.beginPath();
-    ctx.roundRect(bx, by, barW, barH, 13);
+    ctx.roundRect(bx, by, barW, barH, 17);
     ctx.fill();
     ctx.stroke();
+    ctx.shadowBlur = 0;
 
-    const [g0, g1] = st.greatRange;
+    // Green GREAT zone
     ctx.fillStyle = '#22C55E';
-    ctx.fillRect(bx + Math.max(0, g0) * barW, by + 3, (Math.min(1, g1) - Math.max(0, g0)) * barW, barH - 6);
+    ctx.fillRect(
+      bx + Math.max(0, g0) * barW,
+      by + 4,
+      (Math.min(1, g1) - Math.max(0, g0)) * barW,
+      barH - 8
+    );
 
-    const [p0, p1] = st.perfectRange;
+    // Yellow PERFECT zone
     ctx.fillStyle = '#FFE135';
-    ctx.fillRect(bx + Math.max(0, p0) * barW, by + 3, (Math.min(1, p1) - Math.max(0, p0)) * barW, barH - 6);
+    ctx.fillRect(
+      bx + Math.max(0, p0) * barW,
+      by + 4,
+      (Math.min(1, p1) - Math.max(0, p0)) * barW,
+      barH - 8
+    );
 
+    // Crisp zone hint labels directly under the bar
+    ctx.font = '900 12px system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    const gMid = bx + ((g0 + g1) / 2) * barW;
+    ctx.lineWidth = 4;
+    ctx.strokeStyle = INK;
+    ctx.strokeText('▲ 绿区起跳 / 黄区完美 ×1.45', gMid, by + barH + 18);
+    ctx.fillStyle = '#FFFFFF';
+    ctx.fillText('▲ 绿区起跳 / 黄区完美 ×1.45', gMid, by + barH + 18);
+
+    // Pointer cursor
     const cx = bx + st.rampProgress * barW;
-    ctx.fillStyle = '#FF3D5A';
+    ctx.fillStyle = st.inputLocked ? '#94A3B8' : inPerfect ? '#FFE135' : inGreat ? '#22C55E' : '#FF3D5A';
     ctx.strokeStyle = '#FFFFFF';
     ctx.lineWidth = 3;
     ctx.beginPath();
-    ctx.roundRect(cx - 6, by - 8, 12, barH + 16, 5);
+    ctx.roundRect(cx - 7, by - 9, 14, barH + 18, 6);
     ctx.fill();
     ctx.stroke();
 
-    ctx.font = '900 22px system-ui, sans-serif';
+    // Clear phase callout above the bar
+    ctx.font = '900 24px system-ui, sans-serif';
     ctx.textAlign = 'center';
     ctx.lineWidth = 6;
     ctx.strokeStyle = INK;
-    const promptText = st.inputLocked ? '⏳ 准备起跳...' : '⚡ 猛拍屏幕起跳！';
+    let promptText = '👀 等指针进绿/黄区...';
+    let promptColor = '#FFFFFF';
+    if (st.inputLocked) {
+      promptText = '✋ 停手！看准绿/黄区！';
+      promptColor = '#FCA5A5';
+    } else if (inPerfect) {
+      promptText = '🔥 就是现在！！(完美)';
+      promptColor = '#FFE135';
+    } else if (inGreat) {
+      promptText = '✅ 快拍！！(优秀)';
+      promptColor = '#4ADE80';
+    }
     ctx.strokeText(promptText, bx + barW / 2, by - 20);
-    ctx.fillStyle = st.inputLocked ? '#E2E8F0' : '#FFE135';
+    ctx.fillStyle = promptColor;
     ctx.fillText(promptText, bx + barW / 2, by - 20);
     ctx.restore();
   }

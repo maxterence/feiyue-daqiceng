@@ -356,10 +356,20 @@ function boot() {
       playTapDock.classList.remove('hidden');
       if (st.inputLocked) {
         playTapBtn.className = 'tap-btn locked';
-        playTapBtn.textContent = '⏳ 准备起跳...';
+        playTapBtn.textContent = '✋ 停手！看准绿/黄区！';
       } else {
-        playTapBtn.className = 'tap-btn jump-ready';
-        playTapBtn.textContent = '⚡ 猛拍屏幕起跳！！';
+        const [g0, g1] = st.greatRange;
+        const [p0, p1] = st.perfectRange;
+        if (st.rampProgress >= p0 && st.rampProgress <= p1) {
+          playTapBtn.className = 'tap-btn jump-ready';
+          playTapBtn.textContent = '🔥 现在拍！完美起跳！';
+        } else if (st.rampProgress >= g0 && st.rampProgress <= g1) {
+          playTapBtn.className = 'tap-btn jump-ready';
+          playTapBtn.textContent = '✅ 拍！优秀起跳！';
+        } else {
+          playTapBtn.className = 'tap-btn locked';
+          playTapBtn.textContent = '👀 等指针进绿/黄区再拍';
+        }
       }
       audio.updateWind(0.3, true);
     } else if (st.state === STATES.LAUNCH_FREEZE || st.state === STATES.FLIGHT || st.state === STATES.BOUNCE_ROLL) {
