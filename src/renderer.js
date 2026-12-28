@@ -72,7 +72,7 @@ export function drawSkyAndBackdrop(ctx, w, h, visualAltitude, isLunar, scrollX, 
   grad.addColorStop(0.55, midCol);
   grad.addColorStop(1, botCol);
   ctx.fillStyle = grad;
-  ctx.fillRect(0, 0, w, h);
+  ctx.fillRect(-600, -600, w + 1200, h + 1200);
 
   // Rotating comic sunburst rays at lower altitudes
   if (alt < 1200) {
@@ -169,15 +169,15 @@ function drawParallaxWorldLayers(ctx, w, groundY, scrollX, alt, isLunar) {
   // 1. Far misty blue mountains
   ctx.fillStyle = '#60C3F0';
   ctx.beginPath();
-  ctx.moveTo(0, groundY + sink);
+  ctx.moveTo(-600, groundY + sink);
   const mSpan = 190;
   const mOff = ((scrollX * 0.08) % mSpan + mSpan) % mSpan;
-  for (let x = -mOff - mSpan; x <= w + mSpan; x += mSpan) {
+  for (let x = -mOff - 600; x <= w + 600; x += mSpan) {
     ctx.quadraticCurveTo(x + mSpan * 0.25, groundY - 112 + sink, x + mSpan * 0.5, groundY - 48 + sink);
     ctx.quadraticCurveTo(x + mSpan * 0.78, groundY - 138 + sink, x + mSpan, groundY - 36 + sink);
   }
-  ctx.lineTo(w, groundY + 180);
-  ctx.lineTo(0, groundY + 180);
+  ctx.lineTo(w + 600, groundY + 600);
+  ctx.lineTo(-600, groundY + 600);
   ctx.closePath();
   ctx.fill();
 
@@ -194,16 +194,16 @@ function drawParallaxWorldLayers(ctx, w, groundY, scrollX, alt, isLunar) {
     [282, 82, 46, '#93C5FD'],
     [332, 108, 28, '#60A5FA'],
   ];
-  for (let base = -cOff - citySpan; base <= w + citySpan; base += citySpan) {
+  for (let base = -cOff - citySpan * 2; base <= w + citySpan * 2; base += citySpan) {
     for (const [bx, bh, bw, col] of buildings) {
       const rx = base + bx;
-      if (rx + bw < -10 || rx > w + 10) continue;
+      if (rx + bw < -520 || rx > w + 520) continue;
       const ry = groundY - bh + sink;
       ctx.fillStyle = col;
       ctx.strokeStyle = INK;
       ctx.lineWidth = 2.2;
-      ctx.fillRect(rx, ry, bw, bh + 180);
-      ctx.strokeRect(rx, ry, bw, bh + 180);
+      ctx.fillRect(rx, ry, bw, bh + 400);
+      ctx.strokeRect(rx, ry, bw, bh + 400);
       ctx.fillStyle = 'rgba(255, 255, 255, 0.45)';
       for (let wy = ry + 10; wy < groundY + sink - 8; wy += 18) {
         for (let wx = rx + 6; wx < rx + bw - 8; wx += 11) {
@@ -220,12 +220,12 @@ function drawParallaxWorldLayers(ctx, w, groundY, scrollX, alt, isLunar) {
   ctx.strokeStyle = INK;
   ctx.lineWidth = 3;
   ctx.beginPath();
-  ctx.moveTo(0, groundY + sink);
-  for (let x = -hOff - hillSpan; x <= w + hillSpan; x += hillSpan) {
+  ctx.moveTo(-600, groundY + sink);
+  for (let x = -hOff - 600; x <= w + 600; x += hillSpan) {
     ctx.quadraticCurveTo(x + hillSpan * 0.5, groundY - 58 + sink, x + hillSpan, groundY + sink);
   }
-  ctx.lineTo(w, groundY + 180);
-  ctx.lineTo(0, groundY + 180);
+  ctx.lineTo(w + 600, groundY + 600);
+  ctx.lineTo(-600, groundY + 600);
   ctx.closePath();
   ctx.fill();
   ctx.stroke();
@@ -233,7 +233,7 @@ function drawParallaxWorldLayers(ctx, w, groundY, scrollX, alt, isLunar) {
   // Roadside comic trees passing fast for exhilarating speed perception!
   const treeSpan = 130;
   const tOff = ((scrollX * 0.62) % treeSpan + treeSpan) % treeSpan;
-  for (let x = -tOff; x <= w + 40; x += treeSpan) {
+  for (let x = -tOff - 520; x <= w + 520; x += treeSpan) {
     const ty = groundY + sink;
     ctx.fillStyle = '#92400E';
     ctx.fillRect(x - 3, ty - 26, 6, 26);
@@ -581,12 +581,29 @@ export function createRenderer(canvas) {
   let takeoffAngle = -0.78;
   let takeoffScroll = 0;
   let bounceSquash = 0;
+  let viewScale = 1;
+  let viewOffX = 0;
+  let viewOffY = 0;
+  let viewDpr = 1;
 
   function resize() {
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    canvas.width = LOGICAL_WIDTH * dpr;
-    canvas.height = LOGICAL_HEIGHT * dpr;
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const rect = canvas.getBoundingClientRect();
+    const cssW = Math.max(1, rect.width || window.innerWidth || LOGICAL_WIDTH);
+    const cssH = Math.max(1, rect.height || window.innerHeight || LOGICAL_HEIGHT);
+    viewDpr = Math.min(window.devicePixelRatio || 1, 2);
+    canvas.width = Math.round(cssW * viewDpr);
+    canvas.height = Math.round(cssH * viewDpr);
+    viewScale = Math.min(cssW / LOGICAL_WIDTH, cssH / LOGICAL_HEIGHT);
+    viewOffX = (cssW - LOGICAL_WIDTH * viewScale) / 2;
+    viewOffY = (cssH - LOGICAL_HEIGHT * viewScale) / 2;
+    ctx.setTransform(
+      viewScale * viewDpr,
+      0,
+      0,
+      viewScale * viewDpr,
+      viewOffX * viewDpr,
+      viewOffY * viewDpr
+    );
   }
 
   function clearFx() {
@@ -788,18 +805,18 @@ export function createRenderer(canvas) {
     ctx.save();
     // Solid green foreground ground
     ctx.fillStyle = '#52D669';
-    ctx.fillRect(0, groundY, LOGICAL_WIDTH, LOGICAL_HEIGHT - groundY);
+    ctx.fillRect(-600, groundY, LOGICAL_WIDTH + 1200, LOGICAL_HEIGHT - groundY + 600);
 
     // Flat asphalt approach track
     ctx.fillStyle = '#334155';
-    ctx.fillRect(0, groundY, LOGICAL_WIDTH, 28);
+    ctx.fillRect(-600, groundY, LOGICAL_WIDTH + 1200, 28);
     ctx.strokeStyle = INK;
     ctx.lineWidth = 4;
     ctx.beginPath();
-    ctx.moveTo(0, groundY);
-    ctx.lineTo(LOGICAL_WIDTH, groundY);
-    ctx.moveTo(0, groundY + 28);
-    ctx.lineTo(LOGICAL_WIDTH, groundY + 28);
+    ctx.moveTo(-600, groundY);
+    ctx.lineTo(LOGICAL_WIDTH + 600, groundY);
+    ctx.moveTo(-600, groundY + 28);
+    ctx.lineTo(LOGICAL_WIDTH + 600, groundY + 28);
     ctx.stroke();
 
     // Scrolling yellow lane dashes
@@ -808,7 +825,7 @@ export function createRenderer(canvas) {
     const span = dashW + gap;
     const off = ((scroll % span) + span) % span;
     ctx.fillStyle = '#FFE135';
-    for (let x = -off - span; x < LOGICAL_WIDTH + span; x += span) {
+    for (let x = -off - 600; x < LOGICAL_WIDTH + 600; x += span) {
       ctx.fillRect(x, groundY + 12, dashW, 5);
     }
     ctx.restore();
@@ -1060,24 +1077,24 @@ export function createRenderer(canvas) {
     // Solid Ground Band (Earth grass -> Moon crater surface at >= 3000m)
     ctx.save();
     ctx.fillStyle = st.isLunar ? '#CBD5E1' : '#52D669';
-    ctx.fillRect(0, groundY, LOGICAL_WIDTH, LOGICAL_HEIGHT - groundY);
+    ctx.fillRect(-600, groundY, LOGICAL_WIDTH + 1200, LOGICAL_HEIGHT - groundY + 600);
     ctx.strokeStyle = INK;
     ctx.lineWidth = 4;
     ctx.beginPath();
-    ctx.moveTo(0, groundY);
-    ctx.lineTo(LOGICAL_WIDTH, groundY);
+    ctx.moveTo(-600, groundY);
+    ctx.lineTo(LOGICAL_WIDTH + 600, groundY);
     ctx.stroke();
 
     // Asphalt racing lane top edge (matches PEDAL runway stripe styling!)
     if (!st.isLunar) {
       ctx.fillStyle = '#334155';
-      ctx.fillRect(0, groundY + 2, LOGICAL_WIDTH, 24);
+      ctx.fillRect(-600, groundY + 2, LOGICAL_WIDTH + 1200, 24);
       const dashW = 38;
       const gap = 34;
       const span = dashW + gap;
       const off = ((worldScroll % span) + span) % span;
       ctx.fillStyle = '#FFE135';
-      for (let sx = -off - span; sx < LOGICAL_WIDTH + span; sx += span) {
+      for (let sx = -off - 600; sx < LOGICAL_WIDTH + 600; sx += span) {
         ctx.fillRect(sx, groundY + 12, dashW, 5);
       }
     }
@@ -1376,6 +1393,17 @@ export function createRenderer(canvas) {
     time += safeDt;
     shake = Math.max(0, shake - safeDt * 24);
     bounceSquash = Math.max(0, bounceSquash - safeDt * 5.2);
+
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    ctx.setTransform(
+      viewScale * viewDpr,
+      0,
+      0,
+      viewScale * viewDpr,
+      viewOffX * viewDpr,
+      viewOffY * viewDpr
+    );
 
     ctx.save();
     if (shake > 0.2) {
