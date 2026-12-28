@@ -655,41 +655,32 @@ export function createRenderer(canvas) {
     };
   }
 
-  function drawTitleOrPedalRamp(st) {
-    const isPedal =
-      st.state === STATES.PEDAL ||
-      st.state === STATES.RAMP_APPROACH ||
-      st.state === STATES.LAUNCH_FREEZE;
-    const scroll = isPedal ? st.wheelAngle * 24 : time * 10;
+  function evalRampLocal(t) {
+    const p0x = 0;
+    const p0y = 512;
+    const p1x = 205;
+    const p1y = 480;
+    const p2x = 360;
+    const p2y = 312;
+    const u = 1 - t;
+    const x = u * u * p0x + 2 * u * t * p1x + t * t * p2x;
+    const y = u * u * p0y + 2 * u * t * p1y + t * t * p2y;
+    const dx = 2 * u * (p1x - p0x) + 2 * t * (p2x - p1x);
+    const dy = 2 * u * (p1y - p0y) + 2 * t * (p2y - p1y);
+    return { x, y, angle: Math.atan2(dy, dx) };
+  }
 
-    drawParallaxWorldLayers(ctx, LOGICAL_WIDTH, 510, scroll, 0, false);
-
-    // Solid green foreground ground
+  function drawMegaRamp(offsetX, groundY, isApproaching, inputLocked) {
     ctx.save();
-    ctx.fillStyle = '#52D669';
-    ctx.beginPath();
-    ctx.moveTo(0, 510);
-    ctx.quadraticCurveTo(220, 488, LOGICAL_WIDTH, 516);
-    ctx.lineTo(LOGICAL_WIDTH, LOGICAL_HEIGHT);
-    ctx.lineTo(0, LOGICAL_HEIGHT);
-    ctx.closePath();
-    ctx.fill();
-    ctx.strokeStyle = INK;
-    ctx.lineWidth = 4;
-    ctx.stroke();
+    ctx.translate(offsetX, 0);
 
-    // Village goose peeking playfully on the right!
-    if (st.state === STATES.TITLE) {
-      drawLandmark(ctx, 'goose', 356, 510 + Math.sin(time * 5) * 2.5, 0.72);
-    }
-
-    // Mega-ramp steel/timber body
+    // Mega-ramp steel/timber body (world-anchored)
     ctx.beginPath();
-    ctx.moveTo(-20, 526);
-    ctx.quadraticCurveTo(188, 468, 360, 316);
-    ctx.lineTo(376, 326);
-    ctx.lineTo(376, 532);
-    ctx.lineTo(-20, 548);
+    ctx.moveTo(0, groundY);
+    ctx.quadraticCurveTo(205, groundY - 32, 360, groundY - 200);
+    ctx.lineTo(376, groundY - 190);
+    ctx.lineTo(376, groundY + 18);
+    ctx.lineTo(0, groundY + 18);
     ctx.closePath();
     ctx.fillStyle = '#FF9F1C';
     ctx.fill();
@@ -697,27 +688,31 @@ export function createRenderer(canvas) {
     ctx.lineWidth = 4;
     ctx.stroke();
 
-    // Diagonal truss struts for genuine 2.5D depth
+    // Diagonal truss struts matching exact curve height
     ctx.strokeStyle = INK;
     ctx.lineWidth = 3;
-    for (let x = 44; x <= 345; x += 62) {
-      const yTop = 516 - (x / 360) * 192;
+    for (let x = 56; x <= 338; x += 56) {
+      const approxT = x / 360;
+      const pt = evalRampLocal(approxT);
+      const yTop = pt.y + (groundY - 512) + 8;
       ctx.beginPath();
-      ctx.moveTo(x, yTop + 14);
-      ctx.lineTo(x, 536);
+      ctx.moveTo(x, yTop);
+      ctx.lineTo(x, groundY + 16);
       ctx.stroke();
-      ctx.beginPath();
-      ctx.moveTo(x, yTop + 20);
-      ctx.lineTo(x + 62, 532);
-      ctx.stroke();
+      if (x + 56 <= 376) {
+        ctx.beginPath();
+        ctx.moveTo(x, yTop + 4);
+        ctx.lineTo(x + 56, groundY + 16);
+        ctx.stroke();
+      }
     }
 
-    // Dark asphalt ramp surface with animated yellow launch chevrons
+    // Dark asphalt ramp surface following exact Bezier curve
     ctx.beginPath();
-    ctx.moveTo(-15, 514);
-    ctx.quadraticCurveTo(185, 456, 356, 308);
-    ctx.lineTo(368, 320);
-    ctx.quadraticCurveTo(191, 470, -10, 528);
+    ctx.moveTo(-12, groundY);
+    ctx.quadraticCurveTo(205, groundY - 32, 360, groundY - 200);
+    ctx.lineTo(372, groundY - 188);
+    ctx.quadraticCurveTo(212, groundY - 18, -4, groundY + 14);
     ctx.closePath();
     ctx.fillStyle = '#334155';
     ctx.fill();
@@ -725,27 +720,30 @@ export function createRenderer(canvas) {
 
     // Glowing takeoff lip highlight
     const glow = 0.65 + 0.35 * Math.sin(time * 9);
+    const lipStart = evalRampLocal(0.78);
+    const lipEnd = evalRampLocal(1.0);
+    const dy = groundY - 512;
     ctx.save();
     ctx.strokeStyle =
-      st.state === STATES.RAMP_APPROACH && !st.inputLocked
+      isApproaching && !inputLocked
         ? `rgba(0, 255, 163, ${glow})`
         : `rgba(255, 225, 53, ${glow})`;
     ctx.lineWidth = 11;
     ctx.lineCap = 'round';
     ctx.beginPath();
-    ctx.moveTo(298, 360);
-    ctx.lineTo(356, 310);
+    ctx.moveTo(lipStart.x, lipStart.y + dy);
+    ctx.lineTo(lipEnd.x, lipEnd.y + dy);
     ctx.stroke();
     ctx.strokeStyle = '#FFFFFF';
     ctx.lineWidth = 3;
     ctx.beginPath();
-    ctx.moveTo(302, 356);
-    ctx.lineTo(352, 313);
+    ctx.moveTo(lipStart.x, lipStart.y + dy);
+    ctx.lineTo(lipEnd.x, lipEnd.y + dy);
     ctx.stroke();
 
-    // Launch sign
-    ctx.translate(348, 286);
-    ctx.rotate(-0.14);
+    // Launch sign bolted above the lip
+    ctx.translate(342, groundY - 228);
+    ctx.rotate(-0.1);
     ctx.fillStyle = '#FFE135';
     ctx.strokeStyle = INK;
     ctx.lineWidth = 3;
@@ -758,31 +756,128 @@ export function createRenderer(canvas) {
     ctx.textAlign = 'center';
     ctx.fillText('起跳区 ▲', 0, 2);
     ctx.restore();
-    ctx.restore();
 
-    // Dynamic rider position surging up the ramp!
-    let rx = 188;
-    let ry = 372;
-    let angle = -0.44;
-    if (st.state === STATES.PEDAL) {
-      const surge = Math.min(1, st.speedRatio) * 44;
-      rx = 166 + surge;
-      ry = 390 - surge * 0.56;
-      angle = -0.45 - Math.min(0.14, st.speedRatio * 0.13);
-    } else if (st.state === STATES.RAMP_APPROACH || st.state === STATES.LAUNCH_FREEZE) {
-      const p = st.rampProgress;
-      rx = lerp(200, 336, p);
-      ry = lerp(368, 280, p);
-      angle = lerp(-0.48, -0.74, p);
+    ctx.restore();
+  }
+
+  function drawAsphaltRunway(groundY, scroll) {
+    ctx.save();
+    // Solid green foreground ground
+    ctx.fillStyle = '#52D669';
+    ctx.fillRect(0, groundY, LOGICAL_WIDTH, LOGICAL_HEIGHT - groundY);
+
+    // Flat asphalt approach track
+    ctx.fillStyle = '#334155';
+    ctx.fillRect(0, groundY, LOGICAL_WIDTH, 28);
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.moveTo(0, groundY);
+    ctx.lineTo(LOGICAL_WIDTH, groundY);
+    ctx.moveTo(0, groundY + 28);
+    ctx.lineTo(LOGICAL_WIDTH, groundY + 28);
+    ctx.stroke();
+
+    // Scrolling yellow lane dashes
+    const dashW = 38;
+    const gap = 34;
+    const span = dashW + gap;
+    const off = ((scroll % span) + span) % span;
+    ctx.fillStyle = '#FFE135';
+    for (let x = -off - span; x < LOGICAL_WIDTH + span; x += span) {
+      ctx.fillRect(x, groundY + 12, dashW, 5);
+    }
+    ctx.restore();
+  }
+
+  function drawTitleOrPedalRamp(st) {
+    const groundY = 512;
+    const isTitle = st.state === STATES.TITLE;
+    const isPedal = st.state === STATES.PEDAL;
+    const isApproach =
+      st.state === STATES.RAMP_APPROACH || st.state === STATES.LAUNCH_FREEZE;
+
+    // On TITLE, keep world planted so the ramp never drifts over moving scenery!
+    let worldScroll = 0;
+    if (isPedal) {
+      worldScroll = st.wheelAngle * 34;
+    } else if (isApproach) {
+      worldScroll = st.wheelAngle * 34 + st.rampProgress * 360;
     }
 
-    // Grounded contact shadow on the ramp
+    drawParallaxWorldLayers(ctx, LOGICAL_WIDTH, groundY, worldScroll, 0, false);
+    drawAsphaltRunway(groundY, worldScroll);
+
+    let rampOffsetX = 0;
+    let rx = 188;
+    let ry = 444;
+    let angle = 0;
+
+    if (isTitle) {
+      // Static hero composition: ramp firmly anchored on the right, bike ready at its base
+      rampOffsetX = 12;
+      const pt = evalRampLocal(0.46);
+      rx = rampOffsetX + pt.x;
+      ry = pt.y - 58;
+      angle = pt.angle;
+      // Playful village goose fully visible on the left grass watching!
+      drawLandmark(ctx, 'goose', 72, groundY + 4 + Math.sin(time * 5) * 2.5, 0.72);
+    } else if (isPedal) {
+      // Bike sprints horizontally along the flat runway!
+      const surge = Math.min(1, st.speedRatio);
+      rx = 118 + surge * 58;
+      ry = groundY - 62;
+      angle = -0.02 - surge * 0.08;
+
+      // Countdown signpost rushes past every ~200px during pedal phase
+      const signSpan = 280;
+      const sOff = ((worldScroll % signSpan) + signSpan) % signSpan;
+      for (let x = -sOff + signSpan; x < LOGICAL_WIDTH + 60; x += signSpan) {
+        ctx.save();
+        ctx.fillStyle = '#FFE135';
+        ctx.strokeStyle = INK;
+        ctx.lineWidth = 2.5;
+        ctx.fillRect(x - 2, groundY - 46, 4, 46);
+        ctx.beginPath();
+        ctx.roundRect(x - 28, groundY - 66, 56, 22, 6);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = INK;
+        ctx.font = '900 11px system-ui, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('前方飞坡▶', x, groundY - 51);
+        ctx.restore();
+      }
+
+      // Ramp physically rushes in from the right during the final 1.0s of PEDAL!
+      const left = Math.max(0, st.pedalTimeLeft ?? 5);
+      if (left <= 1.05) {
+        const enterT = 1 - left / 1.05;
+        rampOffsetX = lerp(LOGICAL_WIDTH + 30, rx + 26, enterT * enterT);
+      } else {
+        rampOffsetX = LOGICAL_WIDTH + 200;
+      }
+    } else if (isApproach) {
+      // Ramp scrolls past at true world speed while bike climbs exact Bezier surface!
+      const p = Math.max(0, Math.min(1, st.rampProgress));
+      rampOffsetX = lerp(196, -152, p);
+      const pt = evalRampLocal(p);
+      rx = rampOffsetX + pt.x;
+      ry = pt.y - 58;
+      angle = pt.angle;
+    }
+
+    if (rampOffsetX < LOGICAL_WIDTH + 60) {
+      drawMegaRamp(rampOffsetX, groundY, isApproach, st.inputLocked);
+    }
+
+    // Grounded contact shadow directly beneath the tires
     ctx.save();
-    ctx.translate(rx + 6, ry + 66);
+    ctx.translate(rx + 4, ry + 58);
     ctx.rotate(angle);
     ctx.fillStyle = 'rgba(26, 26, 46, 0.3)';
     ctx.beginPath();
-    ctx.ellipse(0, 0, 62, 12, 0, 0, Math.PI * 2);
+    ctx.ellipse(0, 0, 56, 10, 0, 0, Math.PI * 2);
     ctx.fill();
     ctx.restore();
 
@@ -791,7 +886,7 @@ export function createRenderer(canvas) {
       y: ry,
       scale: 1.0,
       angle,
-      energy: st.state === STATES.TITLE ? 0.08 : st.speedRatio,
+      energy: isTitle ? 0.06 : st.speedRatio,
       time,
       isCrashed: st.isCrashed,
       rocketFlame: st.vehicleId === 'rocket_bike' && st.speedRatio > 0.4,
@@ -897,6 +992,14 @@ export function createRenderer(canvas) {
       ctx.font = '900 12px system-ui, sans-serif';
       ctx.textAlign = 'center';
       ctx.fillText(`${m}m`, sx, groundY + 48);
+    }
+
+    // Mega-ramp scrolls away behind the airborne bike instead of vanishing abruptly!
+    if (!st.isLunar && st.distance < 220) {
+      const rampOff = riderX - 360 - st.distance * pxPerMeter;
+      if (rampOff + 400 > -40) {
+        drawMegaRamp(rampOff, groundY, false, true);
+      }
     }
 
     // Live vector comic landmarks scrolling smoothly past!
