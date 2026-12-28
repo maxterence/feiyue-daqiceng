@@ -76,9 +76,9 @@ function boot() {
       } else if (ev.type === 'launch') {
         audio.playLaunch(ev.rating);
         if (ev.rating === 'PERFECT') {
-          renderer.spawnBurstFx(260, 310, '#FFE135', 26, 'PERFECT!! ×1.45');
+          renderer.spawnBurstFx(260, 310, '#FFE135', 26, '起飞成仙!! ×1.45');
         } else if (ev.rating === 'GREAT') {
-          renderer.spawnBurstFx(260, 310, '#22C55E', 18, 'GREAT! ×1.15');
+          renderer.spawnBurstFx(260, 310, '#22C55E', 18, '起飞啦!! ×1.15');
         } else {
           renderer.spawnBurstFx(260, 310, '#FF3D5A', 22, '翻车啦!! 💥');
         }
@@ -87,7 +87,10 @@ function boot() {
         renderer.spawnBurstFx(175, 320, '#00F5FF', 28, '🚀 煤气罐二段点火!!');
       } else if (ev.type === 'bounce') {
         audio.playBounce(ev.intensity);
-        renderer.spawnBurstFx(170, 625, ev.isLunar ? '#E2E8F0' : '#FFE135', 12);
+        renderer.triggerBounceSquash();
+        const words = ['咚!!', '梆!!', '屁股开花!', '嘎吱!!', '麻了麻了!'];
+        const w = words[Math.floor(Math.random() * words.length)];
+        renderer.spawnBurstFx(185, 620, ev.isLunar ? '#E2E8F0' : '#FFE135', 14, w);
       } else if (ev.type === 'landmark') {
         audio.playLandmark(ev.landmark.distance >= 1800);
         renderer.triggerLandmarkBanner(ev.landmark);

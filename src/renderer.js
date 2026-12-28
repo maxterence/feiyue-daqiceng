@@ -580,6 +580,7 @@ export function createRenderer(canvas) {
   let takeoffRiderY = 254;
   let takeoffAngle = -0.78;
   let takeoffScroll = 0;
+  let bounceSquash = 0;
 
   function resize() {
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -603,6 +604,11 @@ export function createRenderer(canvas) {
     takeoffRiderY = 254;
     takeoffAngle = -0.78;
     takeoffScroll = 0;
+    bounceSquash = 0;
+  }
+
+  function triggerBounceSquash() {
+    bounceSquash = 1.0;
   }
 
   function spawnTapFx(x, y, text) {
@@ -1154,8 +1160,15 @@ export function createRenderer(canvas) {
       }
     }
 
-    // Hero high-DPI PNG sprite!
+    // Hero high-DPI PNG sprite with chunky bounce squash-and-stretch!
+    const sq = bounceSquash > 0 ? Math.sin(bounceSquash * Math.PI) : 0;
     const scale = lerp(0.96, 0.72, Math.min(1, altDisplay / 320));
+    ctx.save();
+    if (sq > 0.02) {
+      ctx.translate(riderX, riderY + 46);
+      ctx.scale(1 + sq * 0.28, Math.max(0.68, 1 - sq * 0.26));
+      ctx.translate(-riderX, -(riderY + 46));
+    }
     drawVehicleAndRider(ctx, st.characterId, st.vehicleId, {
       x: riderX,
       y: riderY,
@@ -1166,6 +1179,71 @@ export function createRenderer(canvas) {
       isCrashed: st.isCrashed,
       rocketFlame: st.rocketFxTimer > 0,
     });
+    ctx.restore();
+
+    // Comic sonic boom shock cone when blasting past Mach speed!
+    if (st.rocketFxTimer > 0 || (st.state === STATES.FLIGHT && st.vx > 118)) {
+      ctx.save();
+      ctx.translate(riderX + 46, riderY - 4);
+      ctx.rotate(st.pitch);
+      ctx.strokeStyle = st.rocketFxTimer > 0 ? 'rgba(0, 245, 255, 0.85)' : 'rgba(255, 255, 255, 0.75)';
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.moveTo(16, 0);
+      ctx.lineTo(-42, -52);
+      ctx.moveTo(16, 0);
+      ctx.lineTo(-42, 52);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // Hilarious meme inner-monologue speech bubble following the rider!
+    let bubbleText = null;
+    if (st.state === STATES.BOUNCE_ROLL) {
+      bubbleText = st.isCrashed ? '痛痛痛! 魂还在天上!' : '屁股着陆! 麻了!';
+    } else if (st.rocketFxTimer > 0) {
+      bubbleText = '马斯克看了连夜删帖!';
+    } else if (st.isCrashed && st.state === STATES.FLIGHT) {
+      bubbleText = '糟了! 忘了带降落伞!';
+    } else if (st.visualAltitude > 1200) {
+      bubbleText = '缺氧了但好爽啊!!';
+    } else if (st.vy < -32) {
+      bubbleText = '等等地面怎么变大了?!';
+    } else if (st.vy > 18) {
+      bubbleText = st.characterId === 'naiwa' ? '妈妈我在天上呱!!' : '牛顿棺材板压不住了!';
+    }
+    if (bubbleText && st.state !== STATES.RESULT) {
+      drawThoughtBubble(ctx, Math.min(LOGICAL_WIDTH - 102, Math.max(96, riderX + 38)), Math.max(122, riderY - 78), bubbleText);
+    }
+  }
+
+  function drawThoughtBubble(ctx, x, y, text) {
+    ctx.save();
+    ctx.translate(x, y + Math.sin(time * 9) * 3);
+    ctx.font = '900 13px system-ui, sans-serif';
+    const padX = 12;
+    const tw = Math.max(96, ctx.measureText(text).width + padX * 2);
+    const bh = 30;
+    ctx.fillStyle = '#FFFFFF';
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.roundRect(-tw / 2, -bh / 2, tw, bh, 12);
+    ctx.fill();
+    ctx.stroke();
+    // Tiny comic pointer tail
+    ctx.beginPath();
+    ctx.moveTo(-14, bh / 2 - 2);
+    ctx.lineTo(-22, bh / 2 + 10);
+    ctx.lineTo(-2, bh / 2 - 2);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = INK;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(text, 0, 1);
+    ctx.restore();
   }
 
   function drawSpeedLines(intensity) {
@@ -1297,6 +1375,7 @@ export function createRenderer(canvas) {
     const safeDt = Math.min(Math.max(dt || 0, 0), 0.05);
     time += safeDt;
     shake = Math.max(0, shake - safeDt * 24);
+    bounceSquash = Math.max(0, bounceSquash - safeDt * 5.2);
 
     ctx.save();
     if (shake > 0.2) {
@@ -1355,6 +1434,7 @@ export function createRenderer(canvas) {
     spawnTapFx,
     spawnBurstFx,
     triggerLandmarkBanner,
+    triggerBounceSquash,
     clearFx,
   };
 }
